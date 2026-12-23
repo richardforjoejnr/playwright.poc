@@ -1,115 +1,54 @@
-import { type Page, expect } from '@playwright/test';
+import { expect, type Locator, type Page, test } from '@playwright/test';
+
+import type { RoleCredentials } from '../auth/roles';
 import BasePage from './Base.page';
-import * as dotenv from 'dotenv';
 
-dotenv.config();
-
-const authFile = '.auth/user.json';
-
-const loginPageTranslations = {
-  en: {
-    title: 'Swag Labs',
-  },
-};
-
-class LoginPage extends BasePage {
+export default class LoginPage extends BasePage {
   constructor(page: Page) {
-    const hash = '';
-    super(page, hash, loginPageTranslations);
+    super(page, '/');
   }
 
-  // Locators
-  get userNameField() {
-    return this.page.locator('[data-test="username"]');
+  get loginForm(): Locator {
+    return this.page.locator('form');
   }
 
-  get userPasswordField() {
-    return this.page.locator('[data-test="password"]');
+  get usernameField(): Locator {
+    return this.page.getByTestId('username');
   }
 
-  get loginInButton() {
-    return this.page.locator('[data-test="login-button"]');
+  get passwordField(): Locator {
+    return this.page.getByTestId('password');
   }
 
-  get loginErrorMessage() {
-    return this.page.locator('[data-test="error"]');
+  get loginButton(): Locator {
+    return this.page.getByTestId('login-button');
   }
 
-  get secondaryHeader() {
-    return this.page.locator('[data-test="secondary-header"]');
+  get errorMessage(): Locator {
+    return this.page.getByTestId('error');
   }
 
-  get shoppingCartLink() {
-    return this.page.locator('[data-test="shopping-cart-link"]');
+  /** One report step, with the user as its subtitle and params (never the password). */
+  async login({ username, password }: RoleCredentials): Promise<void> {
+    await test.step(
+      'Log in',
+      async () => {
+        await this.usernameField.fill(username);
+        await this.passwordField.fill(password);
+        await this.loginButton.click();
+      },
+      { box: true, subtitle: `as ${username}`, params: { username } },
+    );
   }
 
-  get titleText() {
-    return this.page.locator('[data-test="title"]');
+  async shouldBeLoaded(): Promise<void> {
+    await expect(this.page).toHaveTitle('Swag Labs');
+    await expect(this.usernameField).toBeVisible();
+    await expect(this.passwordField).toBeVisible();
+    await expect(this.loginButton).toBeEnabled();
   }
 
-  get productSortContainer() {
-    return this.page.locator('[data-test="product-sort-container"]');
-  }
-
-  get menuButton() {
-    return this.page.getByRole('button', { name: 'Open Menu' });
-  }
-
-  get logoutLink() {
-    return this.page.locator('[data-test="logout-sidebar-link"]');
-  }
-
-  // Actions
-  async visit() {
-    await super.visit();
-  }
-
-  async login(name: string, password: string) {
-    await this.userNameField.fill(name);
-    await this.userPasswordField.fill(password);
-    await this.loginInButton.click();
-  }
-
-  async loginWithTestAccount() {
-    const username = process.env.USERNAME || 'standard_user';
-    const password = process.env.PASSWORD || 'secret_sauce';
-
-    if (!username || !password) {
-      throw new Error('Username or password is missing in environment variables.');
-    }
-    await this.login(username, password);
-  }
-
-  async logout() {
-    await this.menuButton.click();
-    await this.logoutLink.click();
-  }
-
-  // Assertions
-  async shouldBeLoaded() {
-    await super.shouldBeLoaded();
-    await expect(this.page.getByText('Swag Labs')).toBeVisible();
-    await expect(this.userNameField).toBeVisible();
-    await expect(this.userPasswordField).toBeVisible();
-    await expect(this.loginInButton).toBeVisible();
-  }
-
-  async shouldShowLoginErrorMessage(expectedMessage: string) {
-    await expect(this.loginErrorMessage).toBeVisible();
-    await expect(this.loginErrorMessage).toContainText(expectedMessage);
-  }
-
-  async shouldSeeDashboard() {
-    await expect(this.page.getByText('Swag Labs')).toBeVisible();
-    await expect(this.secondaryHeader).toBeVisible();
-    await expect(this.shoppingCartLink).toBeVisible();
-    await expect(this.titleText).toContainText('Products');
-    await expect(this.productSortContainer).toBeVisible();
-  }
-
-  async saveStorageState() {
-    await this.page.context().storageState({ path: authFile });
+  async shouldShowError(message: string | RegExp): Promise<void> {
+    await expect(this.errorMessage).toContainText(message);
   }
 }
-
-export default LoginPage;

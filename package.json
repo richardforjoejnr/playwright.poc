@@ -1,37 +1,84 @@
 {
-  "name": "playright.poc",
-  "version": "1.0.0",
-  "description": "Playwright trial",
-  "main": "index.js",
+  "name": "playwright.poc",
+  "version": "2.0.0",
+  "description": "A generic Playwright test framework with reusable fixtures, reporters and CI tooling",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
+    "test": "playwright test",
     "test:e2e": "playwright test",
     "test:ui": "playwright test --ui",
     "test:debug": "playwright test --debug",
-    "test:regression": "playwright test --project=regression",
-    "test:smoke": "playwright test --project=smoke",
-    "test:non-prod": "playwright test --project=all",
-    "test:allbrowsers": "playwright test --project=e2e-chromium --project=e2e-firefox --project=e2e-webkit",
+    "test:smoke": "playwright test --grep @smoke",
+    "test:regression": "playwright test --grep @regression",
+    "test:tag": "playwright test --grep \"@${TAG#@}\"",
+    "test:shard": "playwright test --shard=${SHARD:-1/4}",
+    "test:allbrowsers": "playwright test --project=chromium --project=firefox --project=webkit",
+    "test:unit": "vitest run",
+    "test:unit:watch": "vitest",
+    "test:mutation": "stryker run",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "format": "biome format --write .",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run lint && npm run typecheck && npm run test:unit",
+    "script": "node --env-file-if-exists=.env --import=tsx",
+    "flaky": "node --import=tsx scripts/flaky-run.command.ts",
+    "flaky:quick": "cross-env FLAKY_REPEAT_EACH=3 node --import=tsx scripts/flaky-run.command.ts",
+    "flake-report": "node --import=tsx scripts/flake-report/flake-report.command.ts",
+    "select-tests": "node --import=tsx scripts/select-tests.command.ts",
+    "pr-artifacts": "node --import=tsx scripts/pr-artifacts.command.ts",
+    "mail:up": "docker compose -f docker-compose.mail.yml up -d",
+    "mail:down": "docker compose -f docker-compose.mail.yml down",
     "codegen": "playwright codegen",
-    "show:report": "playwright show-report"
+    "show:report": "playwright show-report",
+    "prepare": "husky || true"
+  },
+  "lint-staged": {
+    "*.{ts,mts,cts,js,mjs,cjs,json,jsonc}": "biome check --write --no-errors-on-unmatched"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/richardforjoesky/playwright.poc.git"
+    "url": "git+https://github.com/richardforjoejnr/playwright.poc.git"
   },
   "keywords": [
     "playwright",
-    "automation"
+    "automation",
+    "testing"
   ],
   "author": "Richard Forjoe",
-  "license": "ISC",
+  "license": "MIT",
   "bugs": {
-    "url": "https://github.com/richardforjoesky/playwright.poc/issues"
+    "url": "https://github.com/richardforjoejnr/playwright.poc/issues"
   },
-  "homepage": "https://github.com/richardforjoesky/playwright.poc#readme",
+  "homepage": "https://github.com/richardforjoejnr/playwright.poc#readme",
   "devDependencies": {
-    "@playwright/test": "^1.48.2",
-    "@types/node": "^22.9.0",
-    "dotenv": "^16.4.5",
-    "playwright-qase-reporter": "^2.0.16"
+    "@apidevtools/swagger-parser": "^13.1.0",
+    "@biomejs/biome": "^2.6.12",
+    "@openapi-contrib/openapi-schema-to-json-schema": "^5.1.1",
+    "@playwright/test": "1.66.1",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
+    "@types/adm-zip": "^0.6.0",
+    "@types/node": "^24.19.5",
+    "@types/papaparse": "^5.5.3",
+    "adm-zip": "^0.6.1",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "cross-env": "^10.1.0",
+    "dotenv": "^18.0.10",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.7.1",
+    "openapi-types": "^13.1.1",
+    "otplib": "^13.6.0",
+    "papaparse": "^5.7.2",
+    "playwright-ctrf-json-reporter": "^0.4.0",
+    "playwright-qase-reporter": "^2.11.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
   }
 }

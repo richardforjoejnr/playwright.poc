@@ -1,8 +1,31 @@
+# Dependencies
 node_modules/
+
+# Playwright outputs
 /test-results/
 /playwright-report/
+/playwright-report-failures/
 /blob-report/
+/all-blobs/
 /playwright/.cache/
 /.auth/
 
+# Reports
+/ctrf/
+/reports/
+/browser-errors.md
+/pr-artifacts/
+/run/
+
+# Mutation testing
+/.stryker-tmp/
+
+# Local environment
 .env
+.env.*
+!.env.example
+
+# Editors and OS
+.DS_Store
+.idea/
+*.log

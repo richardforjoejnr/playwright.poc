@@ -1,69 +1,194 @@
-name: Playwright Tests
+name: CI
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: "Number of shards to split the Playwright run into (1-8)"
+        required: false
+        default: "4"
+      full_suite:
+        description: "Run every test, ignoring changed-files selection"
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
-  test:
-    timeout-minutes: 60
+  checks:
+    name: Lint, typecheck and unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: lts/*
-    
-    # Cache the node_modules folder, which includes the Playwright browser dependencies
-    - name: Cache Node Modules
-      uses: actions/cache@v3
-      with:
-        path: ~/.npm
-        key: ${{ runner.os }}-node-${{ hashFiles('package-lock.json') }}
-        restore-keys: |
-          ${{ runner.os }}-node-
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test:unit
 
-    # Cache the Playwright browsers directory
-    - name: Cache Playwright Browsers
-      uses: actions/cache@v3
-      with:
-        path: ~/.cache/ms-playwright
-        key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-        restore-keys: |
-          ${{ runner.os }}-playwright-
+  plan:
+    name: Plan the run
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      shards: ${{ steps.shards.outputs.matrix }}
+      total: ${{ steps.shards.outputs.total }}
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Work out the shard matrix
+        id: shards
+        env:
+          SHARDS: ${{ inputs.shards || '4' }}
+        run: |
+          if ! [[ "$SHARDS" =~ ^[1-8]$ ]]; then echo "::error::shards must be 1-8, got $SHARDS"; exit 1; fi
+          echo "total=$SHARDS" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(seq -s, 1 "$SHARDS" | sed 's/^/[/;s/$/]/')" >> "$GITHUB_OUTPUT"
+      # On PRs, the test-selection reporter skips tests the changed files can't affect (see README).
+      - name: List the PR's changed files
+        id: changed
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_CHANGED_FILES: ${{ github.event.pull_request.changed_files }}
+        run: bash .github/scripts/list-pr-changed-files.sh
+      - name: Keep the list for the shards
+        if: steps.changed.outputs.path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: changed-files
+          path: ${{ steps.changed.outputs.path }}
+          retention-days: 1
 
-    - name: Install dependencies
-      run: npm ci
+  e2e:
+    name: Playwright (shard ${{ matrix.shard }}/${{ needs.plan.outputs.total }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.shards) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+      - name: Download the changed-files list
+        id: changed
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: changed-files
+          path: ${{ runner.temp }}/changed
+      - name: Run Playwright tests
+        env:
+          SHARD: ${{ matrix.shard }}/${{ needs.plan.outputs.total }}
+          CHANGED_FILES_PATH: ${{ steps.changed.outcome == 'success' && format('{0}/changed/changed-files.txt', runner.temp) || '' }}
+        run: |
+          args=(--shard="$SHARD")
+          if [ -n "$CHANGED_FILES_PATH" ] && [ -f "$CHANGED_FILES_PATH" ]; then
+            args+=(--add-reporter=./support/reporters/testSelection.reporter.ts)
+          else
+            unset CHANGED_FILES_PATH
+          fi
+          npx playwright test "${args[@]}"
+      - name: Upload the blob report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 1
 
-    - name: Install Playwright Browsers
-      run: npx playwright install --with-deps
+  merge:
+    name: Merge reports
+    needs: e2e
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Download the shards' blob reports
+        uses: actions/download-artifact@v4
+        with:
+          path: all-blob-reports
+          pattern: blob-report-*
+          merge-multiple: true
+      - name: Merge into HTML, CTRF, JUnit and the browser-errors summary
+        run: npx playwright merge-reports --config merge.config.ts ./all-blob-reports
+      - name: Upload the HTML report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 30
+      - name: Upload the failures-only report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-failures
+          path: playwright-report-failures
+          retention-days: 30
+      - name: Upload results (CTRF and JUnit)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: |
+            ctrf/results.json
+            reports/junit.xml
+          retention-days: 30
+      - name: Post to Slack
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        continue-on-error: true
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          RUN_NAME: Playwright (${{ github.ref_name }})
+          RESULT: ${{ needs.e2e.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node .github/scripts/slack-test-summary.mjs
 
-    - name: Run Playwright tests
-      env:
-        # Use inputs if provided, otherwise default to secrets or environment variables
-        QASE_TOKEN: ${{ secrets.QASE_TOKEN }}
-      run: npm run test:e2e
-
-    - name: Upload Playwright JSON Results
-      if: always()
-      uses: actions/upload-artifact@v4
-      with:
-        name: playwright-results
-        path: results.json
-        retention-days: 30
-
-    - uses: daun/playwright-report-summary@v3
-      if: always()
-      with:
-        github-token: ${{ secrets.GTOKEN }}
-        report-file: results.json
-
-    - uses: actions/upload-artifact@v4
-      if: always()
-      with:
-        name: playwright-report
-        path: playwright-report/
-        retention-days: 30
+  pr-artifacts:
+    name: PR artifacts
+    needs: merge
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      contents: write # gh pr-artifact attaches the failure screenshots
+      pull-requests: write
+      actions: read # the run's jobs and their logs
+    uses: ./.github/workflows/playwright_pr_artifacts.yml

@@ -1,0 +1,117 @@
+name: Playwright flakiness check
+
+# Repeats tests with retries off to surface flaky ones. Runs when a PR has the "flaky" label (and again on every push
+# and every edit of its ```flaky block), on demand, and weekly. A ```flaky block in the PR description chooses the
+# tests; without one it repeats the whole suite. See README → Flakiness tooling.
+on:
+  pull_request:
+    types: [labeled, opened, reopened, synchronize, ready_for_review, edited]
+  workflow_dispatch:
+    inputs:
+      tests:
+        description: "Space-separated @tags and tests/….spec.ts paths (optionally :line). Empty: the whole suite"
+        required: false
+        type: string
+      repeat_each:
+        description: "Runs of each test, 1 to 50"
+        required: false
+        type: string
+        default: "5"
+  schedule:
+    - cron: "0 4 * * 1" # Mondays, 04:00 UTC
+
+permissions:
+  contents: read
+  pull-requests: write # the history comment
+
+jobs:
+  # An edit re-runs the check only when it added, removed or changed the flaky block.
+  flaky-block:
+    name: Check whether the flaky block changed
+    if: >-
+      github.event.action == 'edited' &&
+      github.event.changes.body != null &&
+      contains(github.event.pull_request.labels.*.name, 'flaky')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: support/flakyRun
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # The descriptions are untrusted, so they are passed in the environment rather than into the script.
+      - name: Compare the flaky blocks
+        id: compare
+        env:
+          BODY_BEFORE: ${{ github.event.changes.body.from }}
+          BODY_AFTER: ${{ github.event.pull_request.body }}
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e "
+            import { appendFileSync } from 'node:fs';
+            import { flakyBlockChanged } from './support/flakyRun/index.ts';
+            const changed = flakyBlockChanged(process.env.BODY_BEFORE ?? '', process.env.BODY_AFTER ?? '');
+            console.log(changed ? 'The flaky block changed' : 'The flaky block did not change');
+            appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + changed + '\\n');
+          "
+
+  run-flaky:
+    name: Run flakiness check
+    needs: flaky-block
+    if: >-
+      !cancelled() &&
+      (github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'schedule' ||
+        (contains(github.event.pull_request.labels.*.name, 'flaky') &&
+          (github.event.action != 'edited' || needs.flaky-block.outputs.changed == 'true')))
+    concurrency:
+      group: flaky-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The PR description is untrusted: passed in the environment and parsed only by the script, which refuses
+      # anything but tags, spec paths and a repeat count. Checked before installing browsers.
+      - name: Check the flaky selection
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          FLAKY_TESTS: ${{ inputs.tests }}
+          FLAKY_REPEAT_EACH: ${{ inputs.repeat_each }}
+        run: npm run flaky -- --check
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium
+      - name: Run the flakiness check
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          FLAKY_TESTS: ${{ inputs.tests }}
+          FLAKY_REPEAT_EACH: ${{ inputs.repeat_each }}
+        run: npm run flaky
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: flaky-report
+          path: |
+            playwright-report
+            ctrf/results.json
+          retention-days: 14
+      - name: Record the run in the PR's flakiness history
+        if: always() && github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_ACTION: ${{ github.event.action }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          JOB_STATUS: ${{ job.status }}
+        run: node --import=tsx scripts/flaky-history.command.ts
