@@ -72,7 +72,7 @@ jobs:
         run: bash .github/scripts/list-pr-changed-files.sh
       - name: Keep the list for the shards
         if: steps.changed.outputs.path != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: changed-files
           path: ${{ steps.changed.outputs.path }}
@@ -123,7 +123,7 @@ jobs:
           npx playwright test "${args[@]}"
       - name: Upload the blob report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: blob-report-${{ matrix.shard }}
           path: blob-report
@@ -152,21 +152,21 @@ jobs:
         run: npx playwright merge-reports --config merge.config.ts ./all-blob-reports
       - name: Upload the HTML report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: playwright-report
           retention-days: 30
       - name: Upload the failures-only report
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report-failures
           path: playwright-report-failures
           retention-days: 30
       - name: Upload results (CTRF and JUnit)
         if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-results
           path: |
