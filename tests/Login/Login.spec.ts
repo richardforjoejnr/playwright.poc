@@ -1,96 +1,96 @@
+import { ROLES } from '../../support/auth/roles';
 import { test } from '../../support/fixtures';
-import * as dotenv from 'dotenv';
-dotenv.config();
 
-const authFile = '.auth/user.json';
-const password = 'secret_sauce';
+const password = ROLES.standard().password;
 
-test.use({ storageState: { cookies: [], origins: [] } });
+test.describe('Signing in', { tag: '@login' }, () => {
+  test.use({ role: null });
 
-test.describe('Login Tests', () => {
+  test.describe('Only a known username with its password gets in', () => {
+    test('a shopper signs in with their username and password', { tag: '@smoke' }, async ({
+      loginPage,
+      inventoryPage,
+    }) => {
+      // Arrange
+      await loginPage.visit();
 
-  test('Login with standard_user and save session state @smoke', async ({ loginPage }) => {
-    // Arrange
-    await loginPage.visit();
-    await loginPage.shouldBeLoaded();
+      // Act
+      await loginPage.login(ROLES.standard());
 
-    // Act
-    await loginPage.login('standard_user', password);
-    console.log(`\x1b[2m\tSign in processed for standard_user\x1b[0m`);
+      // Assert
+      await inventoryPage.shouldBeLoaded();
+    });
 
-    // Assert
-    await loginPage.shouldSeeDashboard();
-    await loginPage.saveStorageState();
-    console.log(`\x1b[2m\tSession state saved to ${authFile} for standard_user\x1b[0m`);
-    await loginPage.logout();
+    test('a shopper who types the wrong password is refused', { tag: '@regression' }, async ({ loginPage }) => {
+      // Arrange
+      await loginPage.visit();
+
+      // Act
+      await loginPage.login({ username: 'standard_user', password: 'not-the-password' });
+
+      // Assert
+      await loginPage.shouldShowError('Username and password do not match any user in this service');
+    });
   });
 
-  test('Login with locked_out_user and expect error @regression', async ({ loginPage }) => {
-    // Arrange
-    await loginPage.visit();
-    await loginPage.shouldBeLoaded();
+  test.describe('A locked-out account cannot sign in', () => {
+    test('locked_out_user is told their account is locked', { tag: '@regression' }, async ({ loginPage }) => {
+      // Arrange
+      await loginPage.visit();
 
-    // Act
-    await loginPage.login('locked_out_user', password);
+      // Act
+      await loginPage.login({ username: 'locked_out_user', password });
 
-    // Assert
-    await loginPage.shouldShowLoginErrorMessage('Epic sadface: Sorry, this user has been locked out.');
-    console.log(`\x1b[2m\tError displayed as expected for locked_out_user\x1b[0m`);
+      // Assert
+      await loginPage.shouldShowError('Sorry, this user has been locked out.');
+    });
   });
 
-  test('Login with problem_user and verify access @regression', async ({ loginPage }) => {
-    // Arrange
-    await loginPage.visit();
-    await loginPage.shouldBeLoaded();
+  test.describe('Every other demo account can sign in', () => {
+    for (const username of ['problem_user', 'performance_glitch_user', 'error_user', 'visual_user']) {
+      test(`${username} signs in`, { tag: '@regression' }, async ({ loginPage, inventoryPage }) => {
+        // Arrange
+        await loginPage.visit();
 
-    // Act
-    await loginPage.login('problem_user', password);
+        // Act
+        await loginPage.login({ username, password });
 
-    // Assert
-    await loginPage.shouldSeeDashboard();
-    console.log(`\x1b[2m\tAccess verified for problem_user\x1b[0m`);
-    await loginPage.logout();
+        // Assert
+        await inventoryPage.shouldBeLoaded();
+      });
+    }
   });
 
-  test('Login with performance_glitch_user and verify access', async ({ loginPage }) => {
-    // Arrange
-    await loginPage.visit();
-    await loginPage.shouldBeLoaded();
+  test.describe('The store is only open to signed-in shoppers', () => {
+    test('a visitor who opens the product list is sent to sign in', { tag: '@regression' }, async ({
+      loginPage,
+      inventoryPage,
+    }) => {
+      // Arrange: a visitor without a session (role: null)
 
-    // Act
-    await loginPage.login('performance_glitch_user', password);
+      // Act
+      await inventoryPage.visit();
 
-    // Assert
-    await loginPage.shouldSeeDashboard();
-    console.log(`\x1b[2m\tAccess verified for performance_glitch_user\x1b[0m`);
-    await loginPage.logout();
+      // Assert
+      await loginPage.shouldShowError("You can only access '/inventory.html' when you are logged in.");
+    });
   });
+});
 
-  test('Login with error_user and verify access @regression', async ({ loginPage }) => {
-    // Arrange
-    await loginPage.visit();
-    await loginPage.shouldBeLoaded();
+test.describe('Signing out', { tag: '@login' }, () => {
+  test.describe('Signing out ends the session', () => {
+    test('a shopper who signs out is back at the sign-in page', { tag: '@smoke' }, async ({
+      inventoryPage,
+      loginPage,
+    }) => {
+      // Arrange
+      await inventoryPage.visit();
 
-    // Act
-    await loginPage.login('error_user', password);
+      // Act
+      await inventoryPage.logout();
 
-    // Assert
-    await loginPage.shouldSeeDashboard();
-    console.log(`\x1b[2m\tAccess verified for error_user\x1b[0m`);
-    await loginPage.logout();
-  });
-
-  test('Login with visual_user and verify access @regression', async ({ loginPage }) => {
-    // Arrange
-    await loginPage.visit();
-    await loginPage.shouldBeLoaded();
-
-    // Act
-    await loginPage.login('visual_user', password);
-
-    // Assert
-    await loginPage.shouldSeeDashboard();
-    console.log(`\x1b[2m\tAccess verified for visual_user\x1b[0m`);
-    await loginPage.logout();
+      // Assert
+      await loginPage.shouldBeLoaded();
+    });
   });
 });

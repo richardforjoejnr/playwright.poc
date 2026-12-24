@@ -1,0 +1,22 @@
+# Mail catchers for the `mailbox` fixture. Start with `npm run mail:up`, stop with `npm run mail:down`.
+#   Mailpit:        SMTP on localhost:1025, web UI and REST API on http://localhost:8025
+#   SendGrid mock:  SendGrid v3 API and inbox API on http://localhost:3025
+# Point the app under test at one of them, then run with MAIL_PROVIDER / MAIL_API_URL set (see .env.example).
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    environment:
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: 1
+      MP_SMTP_AUTH_ALLOW_INSECURE: 1
+
+  sendgrid-mock:
+    image: ghashange/sendgrid-mock:latest
+    ports:
+      - "3025:3000"
+    environment:
+      # A placeholder the app under test and the mock share; not a real SendGrid key.
+      API_KEY: sendgrid-mock-key

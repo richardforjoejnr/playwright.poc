@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      playwright:
+        patterns: ["@playwright/*"]
+      tooling:
+        patterns: ["@biomejs/*", "typescript", "vitest", "@stryker-mutator/*", "tsx", "husky", "lint-staged"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,0 +1,72 @@
+name: Playwright flake report
+
+# Weekly: reads the CI workflow's results (the playwright-results artifact of each run and re-run) and reports which
+# tests flaked, the trend, and which failures a re-run turned green. History is kept on the flake-history branch.
+on:
+  schedule:
+    - cron: "0 6 * * 1" # Mondays 06:00 UTC, for the week that ended on Sunday
+  workflow_dispatch:
+    inputs:
+      week:
+        description: "Monday of the week to report, YYYY-MM-DD (default: last week)"
+        required: false
+        type: string
+      weeks_back:
+        description: "Number of weeks to report, ending with that week"
+        required: false
+        default: "1"
+        type: string
+
+permissions:
+  contents: write # push to the flake-history branch
+  actions: read # read workflow runs and artifacts
+
+concurrency:
+  group: playwright-flake-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Weekly flake report
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check out the flake history (created on the first run)
+        run: |
+          if git fetch origin flake-history; then
+            git worktree add flake-history origin/flake-history
+          else
+            git worktree add --orphan -b flake-history flake-history
+          fi
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Build the report
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          WEEK: ${{ inputs.week }}
+          WEEKS_BACK: ${{ inputs.weeks_back || '2' }}
+          # Optional: a JSON list of other repos' workflows to include (see scripts/flake-report/sources.ts)
+          FLAKE_REPORT_SOURCES: ${{ vars.FLAKE_REPORT_SOURCES }}
+        run: |
+          npm run flake-report -- ${WEEK:+--week "$WEEK"} --weeks-back "$WEEKS_BACK" \
+            --history flake-history --summary "$GITHUB_STEP_SUMMARY" --slack "$RUNNER_TEMP/slack-payload.json"
+      - name: Save to the flake-history branch
+        working-directory: flake-history
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898475+github-actions[bot]@users.noreply.github.com'
+          git add weeks summary.csv
+          if git diff --cached --quiet; then echo "No changes to save"; exit 0; fi
+          git commit -m "Flake report from run $GITHUB_RUN_ID"
+          git push origin HEAD:flake-history
+      - name: Post to Slack (when the SLACK_WEBHOOK_URL secret is set)
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then echo "No SLACK_WEBHOOK_URL secret; skipping"; exit 0; fi
+          curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data @"$RUNNER_TEMP/slack-payload.json" "$SLACK_WEBHOOK_URL"

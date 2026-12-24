@@ -1,0 +1,55 @@
+name: Mutation testing
+
+# StrykerJS mutates the framework's pure logic and checks the unit tests catch each change. Incremental mode reuses
+# the last result for code and tests that did not change, so a PR run only re-tests what it touched.
+on:
+  # Every pull request; incremental mode keeps an unrelated PR's run short
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: mutation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  stryker:
+    name: Stryker
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Restore the incremental baseline
+        uses: actions/cache@v4
+        with:
+          path: reports/stryker-incremental.json
+          key: stryker-incremental-${{ github.run_id }}
+          restore-keys: stryker-incremental-
+      - name: Run mutation tests
+        run: npm run test:mutation
+      - name: Add the score to the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          node -e "
+            const r = require('./reports/mutation/mutation.json');
+            let killed = 0, total = 0;
+            for (const f of Object.values(r.files)) for (const m of f.mutants) {
+              if (['CompileError', 'RuntimeError', 'Ignored'].includes(m.status)) continue;
+              total++; if (['Killed', 'Timeout'].includes(m.status)) killed++;
+            }
+            console.log('## Mutation score: ' + (100 * killed / total).toFixed(2) + '% (' + killed + ' of ' + total + ' mutants killed)');
+          " >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the mutation report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: reports/mutation
+          retention-days: 14

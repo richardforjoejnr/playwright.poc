@@ -1,0 +1,120 @@
+name: Playwright PR artifacts
+
+# Publishes a Playwright run's results to the pull request's Artifacts tab: the failures with their screenshots, a
+# failure gallery and the HTML report, pinned to the commit they tested. playwright.yml calls it after merging the
+# shards' reports, in the same run, and grants the permissions it needs. Every step continues on error, so it never
+# changes the run's result. See docs/PR_ARTIFACTS.md.
+on:
+  workflow_call:
+    inputs:
+      report_artifact:
+        description: "Name of the uploaded (merged) HTML report artifact"
+        required: false
+        type: string
+        default: playwright-report
+      report_url:
+        description: "Optional: the HTML report on static hosting (e.g. GitHub Pages), linked for traces"
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  publish:
+    name: Publish PR artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Use Node from .nvmrc
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        continue-on-error: true
+        run: npm ci --ignore-scripts
+
+      # Missing when the test jobs failed before writing one; the artifacts then say why
+      - name: Download the Playwright report
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.report_artifact }}
+          path: playwright-report
+
+      # The failures-only report (onlyFailures) is what the PR's "Playwright report" artifact shows: far smaller
+      - name: Download the failures-only report
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: playwright-report-failures
+          path: playwright-report-failures
+
+      # Only the matched cause reaches the artifacts, never the log itself
+      - name: Collect the run's failed jobs
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          JOBS_URL: repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}/jobs?per_page=100
+        run: |
+          mkdir -p run/logs
+          gh api "$JOBS_URL" --jq '.jobs' > run/jobs.json
+          for id in $(node -p "require('./run/jobs.json').filter(job => job.conclusion === 'failure').map(job => job.id).join(' ')"); do
+            # The jobs API serves a finished job's log while the run is still going; gh run view --log does not
+            gh api "repos/$REPO/actions/jobs/$id/logs" > "run/logs/$id.txt" || true
+          done
+
+      - name: Build the artifacts
+        id: build
+        continue-on-error: true
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+          REPORT_URL: ${{ inputs.report_url }}
+          VIEWER_REPORT_DIR: playwright-report-failures
+        run: npm run pr-artifacts -- playwright-report pr-artifacts run
+
+      # Publishing replaces the artifact of the same name, so results for an older commit would hide the newer ones
+      - name: Check the PR still points at the tested commit
+        continue-on-error: true
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          current=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq 'if .state == "open" then .head.sha else "closed" end')
+          if [ "$current" = "$HEAD_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not publishing: this run tested ${HEAD_SHA:0:8}, but the PR is now ${current:0:8}."
+          fi
+
+      - name: Publish the artifacts
+        continue-on-error: true
+        if: steps.build.outcome == 'success' && steps.current.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          trap 'echo "::warning::Could not publish the PR artifacts. The job needs contents: write, pull-requests: write and actions: read."' ERR
+          gh extension install github/gh-pr-artifact --pin v0.5.1
+          attach=()
+          while IFS= read -r file; do attach+=(--attach "$file"); done < pr-artifacts/attachments.txt
+          gh pr-artifact publish "$PR_URL" --name "Playwright failures" --body-file pr-artifacts/failures.md \
+            "${attach[@]}" --commit "$HEAD_SHA"
+          gh pr-artifact publish "$PR_URL" pr-artifacts/gallery.html --name "Playwright failure gallery" --commit "$HEAD_SHA"
+          if [ -f pr-artifacts/report.html ]; then
+            gh pr-artifact publish "$PR_URL" pr-artifacts/report.html --name "Playwright report" --commit "$HEAD_SHA"
+          fi

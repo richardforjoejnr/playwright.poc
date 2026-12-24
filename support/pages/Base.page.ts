@@ -1,163 +1,46 @@
-import { type Page, expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
-class BasePage {
-  private static instance: BasePage;
-  protected page: Page;
-  protected hash: string;
-  protected translations: Record<string, any>;
+import PageStateComponent from '../components/PageState.component';
 
-  constructor(page: Page, hash: string, translations: Record<string, any>) {
-    this.page = page;
-    this.hash = hash;
-    this.translations = translations;
+/**
+ * What every page object shares: its path, `visit`, and `pageState` (globals, storage, network, timing).
+ *
+ * The rules this suite follows (see CONTRIBUTING.md):
+ * - Specs never touch `page` or a locator: they call page objects and their components.
+ * - Page objects are built from components (support/components/), which they create and expose; page-level methods
+ *   are the journeys that span components (`logout` = open the menu, then log out).
+ * - Locators are getters, not field initialisers: since Playwright 1.65 class fields follow `useDefineForClassFields`,
+ *   so an initialiser such as `readonly button = this.page.getByRole(…)` would run before `page` is assigned.
+ * - Locators prefer data-test ids (`testIdAttribute` is `data-test`), then roles, then text; CSS is a last resort.
+ * - Actions act and return data, never assert. Verifications are named `should…` and hold every assertion, all
+ *   web-first, so nothing waits on a timer.
+ */
+export default abstract class BasePage {
+  /** Browser-level state: what the page can't show on screen. */
+  readonly pageState: PageStateComponent;
+
+  constructor(
+    protected readonly page: Page,
+    /** Relative to `baseURL`. */
+    readonly path: string,
+  ) {
+    this.pageState = new PageStateComponent(page);
   }
 
-  public static getInstance(page: Page, hash: string, translations: Record<string, any>): BasePage {
-    if (!BasePage.instance) {
-      BasePage.instance = new BasePage(page, hash, translations);
-    }
-    return BasePage.instance;
+  // ── Actions ─────────────────────────────────────────────────────────────────
+
+  async visit(): Promise<void> {
+    await this.page.goto(this.path);
   }
 
-  /*
-  #############
-  # Locators - Common UI Elements being modeled
-  #############
-  */
+  // ── Verifications ───────────────────────────────────────────────────────────
 
-  get productSortContainer() {
-    return this.page.locator('[data-test="product-sort-container"]');
+  async shouldBeAt(): Promise<void> {
+    await expect(this.page).toHaveURL(new RegExp(`${escapeRegExp(this.path)}$`));
   }
 
-  get shoppingCartLink() {
-    return this.page.locator('[data-test="shopping-cart-link"]');
-  }
-
-  get menuButton() {
-    return this.page.getByRole('button', { name: 'Open Menu' });
-  }
-
-  get closeMenuButton() {
-    return this.page.getByRole('button', { name: 'Close Menu' });
-  }
-
-  get allItemsLink() {
-    return this.page.locator('[data-test="inventory-sidebar-link"]');
-  }
-
-  get aboutLink() {
-    return this.page.locator('[data-test="about-sidebar-link"]');
-  }
-
-  get resetAppStateLink() {
-    return this.page.locator('[data-test="reset-sidebar-link"]');
-  }
-
-  get logoutLink() {
-    return this.page.locator('[data-test="logout-sidebar-link"]');
-  }
-
-  get footer() {
-    return this.page.locator('[data-test="footer-copy"]');
-  }
-
-  get twitterLink() {
-    return this.page.locator('[data-test="social-twitter"]');
-  }
-
-  get facebookLink() {
-    return this.page.locator('[data-test="social-facebook"]');
-  }
-
-  get linkedinLink() {
-    return this.page.locator('[data-test="social-linkedin"]');
-  }
-
-  /*
-  #############
-  # Actions - Common Actions on the page
-  #############
-  */
-
-  async visit() {
-    console.log('Visiting page:', this.hash);
-    await this.page.goto(this.hash);
-  }
-
-  async openMenu() {
-    await this.menuButton.click();
-  }
-
-  async closeMenu() {
-    await this.closeMenuButton.click();
-  }
-
-  async goToShoppingCart() {
-    await this.shoppingCartLink.click();
-  }
-
-  async selectProductSort(option: string) {
-    await this.productSortContainer.selectOption(option);
-  }
-
-  async navigateToAllItems() {
-    await this.openMenu();
-    await this.allItemsLink.click();
-  }
-
-  async navigateToAbout() {
-    await this.openMenu();
-    await this.aboutLink.click();
-  }
-
-  async resetAppState() {
-    await this.openMenu();
-    await this.resetAppStateLink.click();
-  }
-
-  async logout() {
-    await this.openMenu();
-    await this.logoutLink.click();
-  }
-
-  /*
-  #############
-  # Assertions - Common Assertions on the page
-  #############
-  */
-
-  async shouldBeLoaded() {
-    await expect(this.page).toHaveURL(new RegExp(this.hash));
-    await this.assertPageUrl(this.hash);
-    await this.page.waitForURL(this.hash, {
-      waitUntil: 'networkidle',
-      timeout: 10000
-    });
-  }
-
-  async assertPageUrl(expectedHash: string) {
-    const currentUrl = this.page.url();
-    expect(currentUrl).toContain(expectedHash);
-  }
-
-  async assertProductSortContainerIsVisible() {
-    await expect(this.productSortContainer).toBeVisible();
-  }
-
-  async assertShoppingCartIsVisible() {
-    await expect(this.shoppingCartLink).toBeVisible();
-  }
-
-  async assertFooterText(expectedText: string) {
-    await expect(this.footer).toContainText(expectedText);
-  }
-
-  async assertSocialLinksVisible() {
-    await expect(this.twitterLink).toBeVisible();
-    await expect(this.facebookLink).toBeVisible();
-    await expect(this.linkedinLink).toBeVisible();
-  }
-
+  /** The page is ready to use; each page says what that means. */
+  abstract shouldBeLoaded(): Promise<void>;
 }
 
-export default BasePage;
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
