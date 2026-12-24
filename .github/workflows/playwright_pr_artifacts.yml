@@ -44,7 +44,7 @@ jobs:
       # Missing when the test jobs failed before writing one; the artifacts then say why
       - name: Download the Playwright report
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ${{ inputs.report_artifact }}
           path: playwright-report
@@ -52,7 +52,7 @@ jobs:
       # The failures-only report (onlyFailures) is what the PR's "Playwright report" artifact shows: far smaller
       - name: Download the failures-only report
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: playwright-report-failures
           path: playwright-report-failures
