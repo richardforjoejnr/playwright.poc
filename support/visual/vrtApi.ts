@@ -12,6 +12,10 @@ export interface VrtTestRun {
   diffPercent?: number | null;
   browser?: string | null;
   viewport?: string | null;
+  /** File names on the server: the new screenshot, the approved baseline, and the highlighted difference */
+  imageName?: string | null;
+  baselineName?: string | null;
+  diffName?: string | null;
 }
 
 export interface VrtBuild {
@@ -107,6 +111,15 @@ export class VrtApi {
 
   testRuns(buildId: string): Promise<VrtTestRun[]> {
     return this.request('GET', `/test-runs?buildId=${encodeURIComponent(buildId)}`);
+  }
+
+  /** An image the server stores (screenshot, baseline or diff), or undefined when it can't be fetched. */
+  async image(fileName: string): Promise<Buffer | undefined> {
+    const response = await this.fetchImpl(`${this.apiUrl}/images/${encodeURIComponent(fileName)}`, {
+      redirect: 'follow',
+    });
+    if (!response.ok) return undefined;
+    return Buffer.from(await response.arrayBuffer());
   }
 
   /** Accepts the given results as the new baselines. */

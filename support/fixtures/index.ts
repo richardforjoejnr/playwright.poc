@@ -31,5 +31,5 @@ export const test = mergeTests(
 );
 
 export { expect } from '@playwright/test';
-export type { Mailbox, ReceivedEmail } from './mailbox.fixture';
+export type { Mailbox, MailSender, ReceivedEmail } from './mailbox.fixture';
 export type { Vrt } from './vrt.fixture';

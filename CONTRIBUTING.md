@@ -25,7 +25,10 @@ tests/
   Demo/*.demo.ts           Video demo (demo project, on demand)
 support/
   fixtures/                One fixture per file, merged in index.ts: the only `test` specs import
-  pages/                   Page objects: locator getters, user actions, `should…` assertions
+  pages/                   Page objects: one per route, built from components; journeys and `shouldBeLoaded`
+  components/              Reusable UI (header, menu, product/cart lists, footer, login form, pageState): scoped
+                           locators, actions, `should…` verifications
+  architecture/            The spec rules (specRules.ts) and the test that enforces them on tests/
   auth/                    Roles and saved-session freshness (cookie and JWT expiry)
   helper/                  Small, framework-agnostic helpers (email, retry, waits, data, OpenAPI, TOTP, flags)
   reporters/               Custom reporters: browser errors, changed-files selection
@@ -43,13 +46,81 @@ Unit tests sit next to the code they test (`*.test.ts`, Vitest). Playwright spec
 
 ## Conventions
 
-- **Import `test` and `expect` from `support/fixtures`**, never from `@playwright/test`, in specs.
-- **Locators**: `getByRole` first, then `getByTestId` (`data-test`). No CSS chains or XPath unless nothing else exists.
-- **No hard waits.** No `waitForTimeout`, no `networkidle`. Wait on web-first assertions, a response
-  (`waitForApiResponse`) or the mailbox's polling.
-- **Page objects** expose locators as getters (not field initialisers; see the 1.65 `useDefineForClassFields` change),
-  actions named for the user's intent, and assertions named `should…`. They don't assert on behalf of a test's
-  scenario.
+### Specs read as user journeys
+
+A spec says _what_ happens, in the user's terms; _how_ lives in page objects and components. Enforced by
+`support/architecture/`, which fails the unit tests when a spec breaks a rule:
+
+- **No `page`, no locators, no `evaluate`.** Specs never ask for the `page` fixture or call `getBy…`, `locator`,
+  `evaluate` or `goto`. They call page objects (`inventoryPage.products.addToCart('Backpack')`) and fixtures.
+- **No `expect` on UI.** UI checks are `should…` verifications on page objects and components
+  (`inventoryPage.header.shouldHaveCartCount(1)`). `expect` in a spec is for data an action returned
+  (`expect(prices).toEqual([...prices].sort())`).
+- **No fixed waits.** No `waitForTimeout`, no `networkidle`; verifications are web-first and wait on a state.
+- **Arrange, act, assert**, separated by blank lines, in about five steps or fewer.
+- **Import `test` and `expect` from `support/fixtures`**, never from `@playwright/test`.
+
+### Naming: feature, rule, example
+
+Titles are read in the report as one sentence: _feature › rule › example_. The approach comes from
+_Discovery_ and _Formulation_ (Nagy and Rose, BDD Books), used for naming only; the tests stay plain Playwright.
+
+- **The outer `describe` is the feature**, in the user's words: `Signing in`, `Shopping cart`, `Browsing products`.
+- **The nested `describe` is a rule**: a statement of how the system behaves, true for every test under it.
+  `The cart badge counts the products in the cart`, `A locked-out account cannot sign in`.
+- **The test title is one example of that rule**: what someone does and what happens, the words you'd put after
+  "The one where…". `adding a backpack and a bike light shows 2`, `a shopper who types the wrong password is refused`.
+- **BRIEF**:
+  - **Business language**: shopper, cart, sign in, not "form submit", "badge element".
+  - **Real data** where it reveals intent: `low to high puts the $7.99 Onesie first`.
+  - **Intention revealing**: the outcome, not the mechanics.
+  - **Essential**: nothing the rule doesn't need.
+  - **Focused**: one rule per test, so a failure names the broken rule.
+  - **Brief**: about five steps.
+- **Tags go in the `tag` option**, never in the title: `test('…', { tag: '@smoke' }, …)`, so titles read as sentences
+  and `--grep @smoke` still works. Titles never start with `should`, `verify`, `check` or `test that`: they name the
+  behaviour, not the check. Both are enforced by `support/architecture/`.
+
+```text
+Shopping cart › The cart badge counts the products in the cart › removing the bike light again leaves 1
+Signing in › A locked-out account cannot sign in › locked_out_user is told their account is locked
+```
+
+```ts
+test.describe('Shopping cart', { tag: '@cart' }, () => {
+  test.describe('The cart holds exactly what the shopper added', () => {
+    test('a backpack added from the catalogue is the only product in the cart', { tag: '@smoke' }, async ({
+      inventoryPage,
+      cartPage,
+    }) => {
+      await inventoryPage.visit();
+      await inventoryPage.products.addToCart('Sauce Labs Backpack');
+
+      await inventoryPage.goToCart();
+
+      await cartPage.shouldContain(['Sauce Labs Backpack']);
+    });
+  });
+});
+```
+
+### Page objects and components
+
+- **Page objects** (`support/pages/*.page.ts`) represent a route. They extend `BasePage` (or `SignedInPage` for pages
+  behind sign-in), create their components in the constructor and expose them as `readonly` properties. Page-level
+  methods are the journeys that span components (`logout()` opens the menu, then logs out) and `shouldBeLoaded()`.
+- **Components** (`support/components/*.component.ts`) are reusable pieces of UI: header, menu, product list, cart
+  list, footer, login form, and `pageState` for what the browser knows but doesn't show (globals, storage, timing,
+  clock). Every locator is scoped to the component's `root`. Components never create other components; the page object
+  wires them together.
+- **Sections**: Locators (getters, never field initialisers; see the 1.65 `useDefineForClassFields` change), Actions
+  (act and return data, never assert), Verifications (`should…`, the only place UI assertions live).
+- **Selectors**, in order: `getByTestId` (`data-test`), `getByRole`, `getByText`; CSS only when nothing else exists,
+  and never DOM structure (`div > span:nth-child(2)`).
+- **Named timeouts.** When a wait needs an explicit bound, use `TIMEOUTS` from `support/helper/constants.ts`.
+
+### Everything else
+
 - **Every test can run alone and in parallel**: no ordering, no shared mutable data. Create data through `testData`
   and email addresses with `generateEmail()`.
 - **Tag every test** with a speed tag and an area tag. A new area needs a rule in `support/testSelection/maps/self.ts`.
@@ -58,31 +129,35 @@ Unit tests sit next to the code they test (`*.test.ts`, Vitest). Playwright spec
 
 ## Design decisions
 
-1. **Fixtures over base classes and hooks.** Setup that every test needs is an auto fixture; optional setup is an
+1. **Specs talk to page objects only.** A spec reads like the journey it tests, so a UI change is fixed in one page
+   object or component, never across specs, and the rule is enforced by a unit test rather than by review.
+2. **Fixtures over base classes and hooks.** Setup that every test needs is an auto fixture; optional setup is an
    option fixture (`test.use`). Fixtures compose with `mergeTests`, are lazy, and tear down even when a test fails.
-2. **Diagnostics never fail tests.** Page errors, console errors and failed requests are attached and summarised, not
+3. **Diagnostics never fail tests.** Page errors, console errors and failed requests are attached and summarised, not
    asserted. Zero-tolerance JS-error checks turn third-party noise into flakes; tests fail on their own assertions.
-3. **Sessions are saved once per role** in a setup project (visible in the report and trace) and reused while fresh,
+4. **Sessions are saved once per role** in a setup project (visible in the report and trace) and reused while fresh,
    instead of logging in through the UI in every test.
-4. **Providers behind interfaces.** The mailbox's filtering, polling and link logic is written once; a provider only
+5. **Providers behind interfaces.** The mailbox's filtering, polling and link logic is written once; a provider only
    fetches. The same idea keeps auth, selection maps and flake-report sources swappable.
-5. **Config fails loudly.** Unknown environments, bad retry counts or worker values stop the run before it starts,
+6. **Config fails loudly.** Unknown environments, bad retry counts or worker values stop the run before it starts,
    rather than silently testing the wrong thing.
-6. **Retries are conditional and visible.** One retry for an ordinary failure, more for infrastructure crashes, queued
+7. **Retries are conditional and visible.** One retry for an ordinary failure, more for infrastructure crashes, queued
    after unrun tests (`deferred`). The flaky check turns retries off, because a retried pass hides flakiness.
-7. **CI scales by sharding, reports once.** Shards write blob reports; one merge job produces every report, so PR
+8. **CI scales by sharding, reports once.** Shards write blob reports; one merge job produces every report, so PR
    artifacts, Slack and the flake report read a single source.
-8. **PR feedback where reviewers are.** Failures go to the PR's Artifacts tab, redacted, pinned to the tested commit,
+9. **PR feedback where reviewers are.** Failures go to the PR's Artifacts tab, redacted, pinned to the tested commit,
    and honest when the infrastructure, not the PR, failed.
-9. **Selection is safe by default.** Anything unmapped, framework-wide or touching many areas runs the full suite;
-   only clearly scoped changes run a subset, and pushes to `main` always run everything.
-10. **The framework is tested like product code.** Its pure logic has unit tests, and mutation testing checks those
+10. **Selection is safe by default.** Anything unmapped, framework-wide or touching many areas runs the full suite;
+    only clearly scoped changes run a subset, and pushes to `main` always run everything.
+11. **The framework is tested like product code.** Its pure logic has unit tests, and mutation testing checks those
     tests would catch a real change.
 
 ## Adding things
 
-- **A page**: `support/pages/<Name>.page.ts` extending `BasePage`, then add it to `pagesFor` and `pageInstance` in
-  `support/fixtures/pageManager.ts`.
+- **A page**: `support/pages/<Name>.page.ts` extending `BasePage` or `SignedInPage`, then add it to `pagesFor` and
+  `pageInstance` in `support/fixtures/pageManager.ts`.
+- **A component**: `support/components/<Name>.component.ts` extending `BaseComponent`, with a `root` and its locators
+  scoped to it; export it from `index.ts` and create it in the page objects that show it.
 - **A fixture**: its own file in `support/fixtures/`, added to `mergeTests` in `index.ts`.
 - **An environment**: a file in `config/` and an entry in `environments` in `config/index.ts`.
 - **A mail provider**: implement `MailProvider`, add its name to `MAIL_PROVIDERS` and a case to `createMailProvider`.

@@ -1,6 +1,6 @@
 import type { APIRequestContext } from '@playwright/test';
 
-import type { MailProviderName } from '../../support/helper/utils/email';
+import type { MailProviderName } from './types';
 
 export interface TestEmail {
   to: string;

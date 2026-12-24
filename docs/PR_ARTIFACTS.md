@@ -12,6 +12,19 @@ using GitHub's [pull request artifacts](https://github.blog/changelog/2026-12-15
 | **Playwright failure gallery** | The same on one self-contained HTML page, screenshots inlined.                                                                               |
 | **Playwright report**          | The failures-only HTML report (`onlyFailures`), patched to render in GitHub's sandboxed viewer.                                              |
 
+### Visual regression
+
+The [visual regression workflow](../.github/workflows/visual-regression.yml) publishes two more, from its Visual
+Regression Tracker builds (see [VISUAL_REGRESSION.md](VISUAL_REGRESSION.md)):
+
+| Artifact                      | Contents                                                                                                                                                                                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Visual regression**         | Markdown: per build (compare, change), every screenshot with its status (✅ ok, 🆕 new, ❌ unresolved) and difference.                                                                                           |
+| **Visual regression gallery** | One self-contained HTML page: each screenshot that needs review with its baseline, the new screenshot and the highlighted difference inlined, so it stays readable after the job's throwaway VRT server is gone. |
+
+Built by `npm run vrt -- artifacts` (logic in `support/visual/vrtArtifacts.ts`, unit and mutation tested), with the
+same redaction, stale-commit check and "never changes the run's result" rule as the Playwright artifacts.
+
 Built by `scripts/pr-artifacts.command.ts` from the merged HTML report (logic in `support/prArtifacts/`), and
 published by `.github/workflows/playwright_pr_artifacts.yml`, which `playwright.yml` calls after merging the shards.
 

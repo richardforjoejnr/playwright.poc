@@ -24,6 +24,7 @@ export default {
     'support/visual/vrtConfig.ts',
     'support/visual/vrtApi.ts',
     'support/visual/vrtBuild.ts',
+    'support/visual/vrtArtifacts.ts',
     '!**/*.test.ts',
   ],
   coverageAnalysis: 'perTest',

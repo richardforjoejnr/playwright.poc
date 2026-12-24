@@ -29,25 +29,26 @@ Copy `.env.example` to `.env` only if you need to change something; every variab
 
 ## What this shows
 
-| Capability                             | Where                                                                  | What it demonstrates                                                                                    |
-| -------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Fixture-first architecture             | `support/fixtures/`                                                    | One merged `test`; each fixture does one job; specs ask for what they use.                              |
-| Page objects with web-first assertions | `support/pages/`                                                       | Role and test-id locators, `should…` assertions, no hard waits, boxed `test.step`s.                     |
-| Multi-role auth                        | `tests/auth.setup.ts`, `support/auth/`                                 | One saved session per role, reused while fresh (cookie/JWT expiry check); `test.use({ role })`.         |
-| Two users at once                      | `secondBrowser` fixture                                                | Isolated extra contexts for multi-user journeys.                                                        |
-| Email testing                          | `mailbox` fixture, `docs/USING_EMAIL.md`                               | Provider-agnostic mailbox (Mailpit, SendGrid mock): wait for mail, follow its links.                    |
-| Failure diagnostics                    | `failureDiagnostics`, `logManager`                                     | On failure: console and page errors, 429/5xx responses, failed requests. Never fails a test on its own. |
-| Run-wide page-error summary            | `support/reporters/browserErrors.reporter.ts`                          | Deduped uncaught errors → Markdown, appended to the GitHub job summary.                                 |
-| Stable pages                           | `pageSetup`, `noAnimations` fixtures                                   | Tracker blocking, consent seeding, animations off.                                                      |
-| Test data hygiene                      | `testData` fixture                                                     | `create`/`track` with newest-first cleanup that never masks the test's result.                          |
-| Visual regression review               | `vrt` fixture, `docs/VISUAL_REGRESSION.md`                             | Visual Regression Tracker: per-branch baselines and a review UI instead of snapshot files in git.       |
-| Contract testing                       | `support/helper/utils/api/openApiSpec.ts`                              | Validate requests/responses against an OpenAPI 3 spec with readable problems.                           |
-| Sharded CI                             | `.github/workflows/playwright.yml`                                     | N shards → blob reports → one merged HTML, failures-only HTML, CTRF and JUnit.                          |
-| PR Artifacts                           | `docs/PR_ARTIFACTS.md`                                                 | Failures, gallery and report in the PR's Artifacts tab, with secrets redacted.                          |
-| Changed-files selection                | `support/testSelection/`, `testSelection.reporter.ts`                  | PRs run only the tests their files can affect, via `reporter.preprocess()`.                             |
-| Flakiness tooling                      | `npm run flaky`, `playwright_flaky.yml`, `playwright_flake_report.yml` | Repeat with retries off, PR history comment, weekly flake trends.                                       |
-| Mutation-tested framework              | `stryker.config.mjs`                                                   | StrykerJS over the pure logic; CI fails below 75%.                                                      |
-| Quality gates                          | Biome, strict TS, husky + lint-staged, Dependabot                      | The same checks locally, on commit and in CI.                                                           |
+| Capability                         | Where                                                                  | What it demonstrates                                                                                    |
+| ---------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Fixture-first architecture         | `support/fixtures/`                                                    | One merged `test`; each fixture does one job; specs ask for what they use.                              |
+| Specs that read as journeys        | `support/architecture/`                                                | No `page`, locators or UI `expect` in specs: enforced by a unit test, not by review.                    |
+| Page objects built from components | `support/pages/`, `support/components/`                                | Scoped component locators, actions that never assert, `should…` verifications, boxed `test.step`s.      |
+| Multi-role auth                    | `tests/auth.setup.ts`, `support/auth/`                                 | One saved session per role, reused while fresh (cookie/JWT expiry check); `test.use({ role })`.         |
+| Two users at once                  | `secondBrowser` fixture                                                | Isolated extra contexts for multi-user journeys.                                                        |
+| Email testing                      | `mailbox` fixture, `docs/USING_EMAIL.md`                               | Provider-agnostic mailbox (Mailpit, SendGrid mock): wait for mail, follow its links.                    |
+| Failure diagnostics                | `failureDiagnostics`, `logManager`                                     | On failure: console and page errors, 429/5xx responses, failed requests. Never fails a test on its own. |
+| Run-wide page-error summary        | `support/reporters/browserErrors.reporter.ts`                          | Deduped uncaught errors → Markdown, appended to the GitHub job summary.                                 |
+| Stable pages                       | `pageSetup`, `noAnimations` fixtures                                   | Tracker blocking, consent seeding, animations off.                                                      |
+| Test data hygiene                  | `testData` fixture                                                     | `create`/`track` with newest-first cleanup that never masks the test's result.                          |
+| Visual regression review           | `vrt` fixture, `docs/VISUAL_REGRESSION.md`                             | Visual Regression Tracker: per-branch baselines and a review UI instead of snapshot files in git.       |
+| Contract testing                   | `support/helper/utils/api/openApiSpec.ts`                              | Validate requests/responses against an OpenAPI 3 spec with readable problems.                           |
+| Sharded CI                         | `.github/workflows/playwright.yml`                                     | N shards → blob reports → one merged HTML, failures-only HTML, CTRF and JUnit.                          |
+| PR Artifacts                       | `docs/PR_ARTIFACTS.md`                                                 | Failures, gallery, report and visual diffs in the PR's Artifacts tab, with secrets redacted.            |
+| Changed-files selection            | `support/testSelection/`, `testSelection.reporter.ts`                  | PRs run only the tests their files can affect, via `reporter.preprocess()`.                             |
+| Flakiness tooling                  | `npm run flaky`, `playwright_flaky.yml`, `playwright_flake_report.yml` | Repeat with retries off, PR history comment, weekly flake trends.                                       |
+| Mutation-tested framework          | `stryker.config.mjs`                                                   | StrykerJS over the pure logic; CI fails below 75%.                                                      |
+| Quality gates                      | Biome, strict TS, husky + lint-staged, Dependabot                      | The same checks locally, on commit and in CI.                                                           |
 
 ## Running tests
 
@@ -65,7 +66,10 @@ Copy `.env.example` to `.env` only if you need to change something; every variab
 | `npm run test:unit` / `test:mutation`          | Vitest unit tests / StrykerJS                  |
 | `npm run test:ui`, `test:debug`, `show:report` | UI mode, inspector, last report                |
 
-**Tags.** Speed: `@smoke` (fast confidence), `@regression` (everything else). Area: `@login`, `@inventory`,
+**Names.** Every title reads as _feature › rule › example_, e.g. `Shopping cart › The cart badge counts the products
+in the cart › removing the bike light again leaves 1` (see [CONTRIBUTING.md](CONTRIBUTING.md#naming-feature-rule-example)).
+
+**Tags**, passed as `{ tag }` rather than in titles. Speed: `@smoke` (fast confidence), `@regression` (everything else). Area: `@login`, `@inventory`,
 `@cart`, `@multi-user`, `@email`, `@performance`, `@framework`. Area tags drive changed-files selection.
 
 ## Playwright 1.62–1.66 features in use
@@ -151,9 +155,10 @@ npm run test:vrt        # compares; a difference fails with a link to it
 Specs ask for the `vrt` fixture: `await vrt.trackPage('Inventory page')`, or `vrt.trackLocator(locator, name, { diffTollerancePercent, ignoreAreas, screenshotOptions: { mask } })`.
 All workers and shards report into one build per run (`vrt-build-start` / `vrt-build-finish` projects), each
 comparison is a boxed step with its VRT link in the test's annotations, and the build's summary goes to the job summary.
-[`visual-regression.yml`](.github/workflows/visual-regression.yml) proves the whole loop on every relevant PR at no
-cost: it starts a throwaway server, records baselines, approves them through the API, compares strictly, then restyles
-the page and checks VRT catches it. Hosting a persistent server (and what it costs on AWS):
+[`visual-regression.yml`](.github/workflows/visual-regression.yml) proves the whole loop on every PR at no cost: it
+starts a throwaway server, records baselines, approves them through the API, compares strictly, then restyles the
+page and checks VRT catches it. The results go to the PR's Artifacts tab as **Visual regression** and a gallery with
+baseline, new screenshot and difference side by side. Hosting a persistent server (and what it costs on AWS):
 [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md).
 
 ### Contract validation

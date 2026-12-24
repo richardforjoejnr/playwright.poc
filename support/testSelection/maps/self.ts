@@ -20,9 +20,24 @@ export const selfMap: RepoSelectionMap = {
       run: 'ignore',
     },
     {
-      // Listed for clarity: unmatched files already run everything.
+      // Listed for clarity: unmatched files already run everything. Shared page parts (header, menu, footer,
+      // pageState, the base classes) are on every page, so they run everything too.
       name: 'framework core',
-      paths: ['playwright.config.ts', 'config/**', 'support/fixtures/**', 'support/auth/**', 'package*.json'],
+      paths: [
+        'playwright.config.ts',
+        'config/**',
+        'support/fixtures/**',
+        'support/auth/**',
+        'support/pages/Base.page.ts',
+        'support/pages/SignedIn.page.ts',
+        'support/components/Base.component.ts',
+        'support/components/Header.component.ts',
+        'support/components/Menu.component.ts',
+        'support/components/Footer.component.ts',
+        'support/components/PageState.component.ts',
+        'support/components/index.ts',
+        'package*.json',
+      ],
       run: 'full',
     },
     {
@@ -31,13 +46,21 @@ export const selfMap: RepoSelectionMap = {
       run: 'ignore',
     },
     { name: 'performance', paths: ['tests/Performance/**'], tags: ['@performance'] },
-    { name: 'login', paths: ['support/pages/Login.page.ts', 'tests/Login/**'], tags: ['@login'] },
+    {
+      name: 'login',
+      paths: ['support/pages/Login.page.ts', 'support/components/LoginForm.component.ts', 'tests/Login/**'],
+      tags: ['@login'],
+    },
     {
       name: 'inventory',
-      paths: ['support/pages/Inventory.page.ts', 'tests/Inventory/**'],
+      paths: ['support/pages/Inventory.page.ts', 'support/components/ProductList.component.ts', 'tests/Inventory/**'],
       tags: ['@inventory', '@cart'],
     },
-    { name: 'cart', paths: ['support/pages/Cart.page.ts'], tags: ['@cart'] },
+    {
+      name: 'cart',
+      paths: ['support/pages/Cart.page.ts', 'support/components/CartList.component.ts'],
+      tags: ['@cart'],
+    },
     {
       name: 'email',
       paths: ['support/helper/utils/email/**', 'support/fixtures/mailbox.fixture.ts', 'tests/Email/**'],

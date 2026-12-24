@@ -1,25 +1,28 @@
-import { expect, test } from '../../support/fixtures';
+import { test } from '../../support/fixtures';
 
 /**
  * Visual checks, stored as lossless WebP. Baselines are per OS: create or refresh them with
  * `npx playwright test --project=visual --update-snapshots` on the platform that will compare them (CI uses Linux).
  */
-test.describe('Visual @visual', () => {
-  test.use({ role: null });
+test.describe('Appearance', { tag: '@visual' }, () => {
+  test.describe('Signed-out pages look as approved', () => {
+    test.use({ role: null });
 
-  test('login form', async ({ loginPage }) => {
-    await loginPage.visit();
-    await loginPage.shouldBeLoaded();
-    await expect(loginPage.loginForm).toHaveScreenshot('login-form.webp');
+    test('the sign-in form matches its approved snapshot', async ({ loginPage }) => {
+      await loginPage.visit();
+      await loginPage.shouldBeLoaded();
+
+      await loginPage.form.shouldLookLike('login-form.webp');
+    });
   });
 
-  test('inventory header', async ({ page, inventoryPage, loginPage }) => {
-    await loginPage.visit();
-    await loginPage.login({ username: 'standard_user', password: 'secret_sauce' });
-    await inventoryPage.shouldBeLoaded();
-    // Product images can change; compare the header only, masking the cart badge.
-    await expect(page.getByTestId('primary-header')).toHaveScreenshot('inventory-header.webp', {
-      mask: [inventoryPage.shoppingCartBadge],
+  test.describe('Signed-in pages look as approved', () => {
+    test('the product list header matches its approved snapshot', async ({ inventoryPage }) => {
+      await inventoryPage.visit();
+      await inventoryPage.shouldBeLoaded();
+
+      // The header only, with the cart badge masked: product images and the cart count change
+      await inventoryPage.header.shouldLookLike('inventory-header.webp', { mask: [inventoryPage.header.cartBadge] });
     });
   });
 });

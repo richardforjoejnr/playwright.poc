@@ -65,13 +65,19 @@ Settings come from the environment, then `.env.vrt`: see the Visual Regression T
 
 ## CI
 
-[`visual-regression.yml`](../.github/workflows/visual-regression.yml) runs on PRs that touch visual code. It costs
-nothing to host, because it starts a throwaway VRT server inside the job and proves the whole loop:
+[`visual-regression.yml`](../.github/workflows/visual-regression.yml) runs on **every pull request** (whatever branch
+it targets) and on pushes to `main`. It costs nothing to host, because it starts a throwaway VRT server inside the
+job and proves the whole loop:
 
 1. a baseline run (soft assert) records every screenshot as new;
 2. `npm run vrt -- approve` accepts them;
 3. a strict run must match exactly (`status --expect clean`): the checks are stable;
 4. a run with a deliberate restyle must fail and leave the change unresolved (`status --expect changes`).
+
+Before the server goes away, `npm run vrt -- artifacts` reads the compare and change builds, downloads the images of
+every screenshot that needs review, and the job publishes them to the PR's **Artifacts** tab as **Visual regression**
+(a summary table) and **Visual regression gallery** (baseline, new screenshot and difference side by side). See
+[PR_ARTIFACTS.md](PR_ARTIFACTS.md). The same files are in the run's `vrt-report` artifact.
 
 The server is gone when the job ends, so baselines don't carry over between runs. For that, host one.
 

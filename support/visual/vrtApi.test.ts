@@ -132,3 +132,17 @@ describe('VrtApi', () => {
     expect(VrtApi.buildUrl('http://ui:8090//', { id: 'b', projectId: 'p' })).toBe('http://ui:8090/p?buildId=b');
   });
 });
+
+describe('VrtApi.image', () => {
+  it('fetches an image by name, following the redirect to storage', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(Buffer.from('PNG')));
+    const bytes = await new VrtApi('http://vrt', { email: 'e', password: 'p' }, fetchMock).image('a b.png');
+    expect(bytes?.toString()).toBe('PNG');
+    expect(fetchMock).toHaveBeenCalledWith('http://vrt/images/a%20b.png', { redirect: 'follow' });
+  });
+
+  it('is undefined when the server cannot give it', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('gone', { status: 404 }));
+    expect(await new VrtApi('http://vrt', { email: 'e', password: 'p' }, fetchMock).image('x.png')).toBeUndefined();
+  });
+});

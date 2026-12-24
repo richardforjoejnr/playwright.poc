@@ -3,15 +3,8 @@ name: Mutation testing
 # StrykerJS mutates the framework's pure logic and checks the unit tests catch each change. Incremental mode reuses
 # the last result for code and tests that did not change, so a PR run only re-tests what it touched.
 on:
+  # Every pull request; incremental mode keeps an unrelated PR's run short
   pull_request:
-    branches: [main]
-    paths:
-      - "support/**"
-      - "config/**"
-      - "scripts/**"
-      - "stryker.config.mjs"
-      - "vitest.config.mts"
-      - "package-lock.json"
   workflow_dispatch:
 
 concurrency:

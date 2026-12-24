@@ -1,44 +1,77 @@
-import { expect, test } from '../../support/fixtures';
+import { test } from '../../support/fixtures';
 
-test.describe('Inventory @inventory', () => {
+test.describe('Browsing products', { tag: '@inventory' }, () => {
   test.beforeEach(async ({ inventoryPage }) => {
     await inventoryPage.visit();
     await inventoryPage.shouldBeLoaded();
   });
 
-  test('lists six products @smoke', async ({ inventoryPage }) => {
-    await expect(inventoryPage.items).toHaveCount(6);
+  test.describe('The catalogue shows every product', () => {
+    test('a shopper sees all six products', { tag: '@smoke' }, async ({ inventoryPage }) => {
+      await inventoryPage.products.shouldHaveProductCount(6);
+    });
   });
 
-  test('sorts by price, low to high and high to low @regression', async ({ inventoryPage }) => {
-    await inventoryPage.sortBy('lohi');
-    const ascending = await inventoryPage.prices();
-    expect(ascending).toEqual([...ascending].sort((a, b) => a - b));
+  test.describe('Products can be sorted by price', () => {
+    test('low to high puts the $7.99 Onesie first', { tag: '@regression' }, async ({ inventoryPage }) => {
+      await inventoryPage.products.sortBy('lohi');
 
-    await inventoryPage.sortBy('hilo');
-    const descending = await inventoryPage.prices();
-    expect(descending).toEqual([...descending].sort((a, b) => b - a));
+      await inventoryPage.products.shouldListFirst('Sauce Labs Onesie');
+      await inventoryPage.products.shouldBeOrderedByPrice('low to high');
+    });
+
+    test('high to low puts the $49.99 Fleece Jacket first', { tag: '@regression' }, async ({ inventoryPage }) => {
+      await inventoryPage.products.sortBy('hilo');
+
+      await inventoryPage.products.shouldListFirst('Sauce Labs Fleece Jacket');
+      await inventoryPage.products.shouldBeOrderedByPrice('high to low');
+    });
   });
 
-  test('sorts by name, Z to A @regression', async ({ inventoryPage }) => {
-    await inventoryPage.sortBy('za');
-    const names = await inventoryPage.itemNames.allTextContents();
-    expect(names).toEqual([...names].sort().reverse());
+  test.describe('Products can be sorted by name', () => {
+    test('Z to A puts the Test.allTheThings() T-Shirt first', { tag: '@regression' }, async ({ inventoryPage }) => {
+      await inventoryPage.products.sortBy('za');
+
+      await inventoryPage.products.shouldListFirst('Test.allTheThings() T-Shirt (Red)');
+      await inventoryPage.products.shouldBeOrderedByName('Z to A');
+    });
   });
 });
 
-test.describe('Cart @cart', () => {
-  // Each test's context starts from the saved session, so carts never leak between tests.
-  test('adds and removes products @smoke', async ({ inventoryPage, cartPage }) => {
+// Each test's context starts from the saved session, so carts never leak between tests.
+test.describe('Shopping cart', { tag: '@cart' }, () => {
+  test.beforeEach(async ({ inventoryPage }) => {
     await inventoryPage.visit();
-    await inventoryPage.addToCart('Sauce Labs Backpack');
-    await inventoryPage.addToCart('Sauce Labs Bike Light');
-    await inventoryPage.shouldHaveCartCount(2);
+  });
 
-    await inventoryPage.removeFromCart('Sauce Labs Bike Light');
-    await inventoryPage.shouldHaveCartCount(1);
+  test.describe('The cart badge counts the products in the cart', () => {
+    test('adding a backpack and a bike light shows 2', { tag: '@smoke' }, async ({ inventoryPage }) => {
+      await inventoryPage.products.addToCart('Sauce Labs Backpack');
+      await inventoryPage.products.addToCart('Sauce Labs Bike Light');
 
-    await inventoryPage.goToCart();
-    await cartPage.shouldContain(['Sauce Labs Backpack']);
+      await inventoryPage.header.shouldHaveCartCount(2);
+    });
+
+    test('removing the bike light again leaves 1', { tag: '@regression' }, async ({ inventoryPage }) => {
+      await inventoryPage.products.addToCart('Sauce Labs Backpack');
+      await inventoryPage.products.addToCart('Sauce Labs Bike Light');
+
+      await inventoryPage.products.removeFromCart('Sauce Labs Bike Light');
+
+      await inventoryPage.header.shouldHaveCartCount(1);
+    });
+  });
+
+  test.describe('The cart holds exactly what the shopper added', () => {
+    test('a backpack added from the catalogue is the only product in the cart', { tag: '@smoke' }, async ({
+      inventoryPage,
+      cartPage,
+    }) => {
+      await inventoryPage.products.addToCart('Sauce Labs Backpack');
+
+      await inventoryPage.goToCart();
+
+      await cartPage.shouldContain(['Sauce Labs Backpack']);
+    });
   });
 });

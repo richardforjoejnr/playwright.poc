@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Every pull request, whatever branch it targets (stacked PRs included)
   pull_request:
-    branches: [main]
   workflow_dispatch:
     inputs:
       shards:
