@@ -10,6 +10,7 @@ import { pageInstance } from './pageManager';
 import { pageSetupFixture } from './pageSetup.fixture';
 import { secondBrowserFixture } from './secondBrowser.fixture';
 import { testDataManagerFixture } from './testDataManager.fixture';
+import { vrtFixture } from './vrt.fixture';
 
 /**
  * The one `test` every spec imports. Each fixture lives in its own file and does one job; merging them here means a
@@ -26,7 +27,9 @@ export const test = mergeTests(
   featureFlagsFixture,
   mailboxFixture,
   testDataManagerFixture,
+  vrtFixture,
 );
 
 export { expect } from '@playwright/test';
 export type { Mailbox, ReceivedEmail } from './mailbox.fixture';
+export type { Vrt } from './vrt.fixture';

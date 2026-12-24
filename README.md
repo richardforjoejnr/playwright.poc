@@ -3,7 +3,8 @@
 [![CI](https://github.com/richardforjoejnr/playwright.poc/actions/workflows/playwright.yml/badge.svg)](https://github.com/richardforjoejnr/playwright.poc/actions/workflows/playwright.yml)
 [![Mutation testing](https://github.com/richardforjoejnr/playwright.poc/actions/workflows/mutation.yml/badge.svg)](https://github.com/richardforjoejnr/playwright.poc/actions/workflows/mutation.yml)
 ![Playwright 1.66.1](https://img.shields.io/badge/Playwright-1.66.1-2EAD33?logo=playwright)
-![Node 24](https://img.shields.io/badge/Node-24-339933?logo=node.js)
+[![Visual regression](https://github.com/richardforjoejnr/playwright.poc/actions/workflows/visual-regression.yml/badge.svg)](https://github.com/richardforjoejnr/playwright.poc/actions/workflows/visual-regression.yml)
+![Node 26](https://img.shields.io/badge/Node-26_LTS-339933?logo=node.js)
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -17,7 +18,7 @@ architecture and design decisions.
 ## Quick start
 
 ```sh
-nvm use                       # Node 24 (.nvmrc)
+nvm use                       # Node 26 LTS (.nvmrc)
 npm ci
 npx playwright install chromium
 npm test                      # SauceDemo, chromium
@@ -39,6 +40,7 @@ Copy `.env.example` to `.env` only if you need to change something; every variab
 | Run-wide page-error summary            | `support/reporters/browserErrors.reporter.ts`                          | Deduped uncaught errors → Markdown, appended to the GitHub job summary.                                 |
 | Stable pages                           | `pageSetup`, `noAnimations` fixtures                                   | Tracker blocking, consent seeding, animations off.                                                      |
 | Test data hygiene                      | `testData` fixture                                                     | `create`/`track` with newest-first cleanup that never masks the test's result.                          |
+| Visual regression review               | `vrt` fixture, `docs/VISUAL_REGRESSION.md`                             | Visual Regression Tracker: per-branch baselines and a review UI instead of snapshot files in git.       |
 | Contract testing                       | `support/helper/utils/api/openApiSpec.ts`                              | Validate requests/responses against an OpenAPI 3 spec with readable problems.                           |
 | Sharded CI                             | `.github/workflows/playwright.yml`                                     | N shards → blob reports → one merged HTML, failures-only HTML, CTRF and JUnit.                          |
 | PR Artifacts                           | `docs/PR_ARTIFACTS.md`                                                 | Failures, gallery and report in the PR's Artifacts tab, with secrets redacted.                          |
@@ -58,6 +60,7 @@ Copy `.env.example` to `.env` only if you need to change something; every variab
 | `npm run test:allbrowsers`                     | chromium, firefox and webkit                   |
 | `npx playwright test --project=email`          | Email tests; starts Mailpit (Docker) for you   |
 | `npx playwright test --project=visual`         | WebP visual snapshots (baselines are per OS)   |
+| `npm run test:vrt`                             | Visual Regression Tracker checks; starts VRT   |
 | `npx playwright test --project=demo`           | A demo recording (video)                       |
 | `npm run test:unit` / `test:mutation`          | Vitest unit tests / StrykerJS                  |
 | `npm run test:ui`, `test:debug`, `show:report` | UI mode, inspector, last report                |
@@ -131,6 +134,28 @@ keeps them).
 (`MFA_TOTP_SECRET`), `setFeatureFlags` and the `featureFlags` fixture (merge flags into a window global or a
 localStorage key before the app boots), `generateUniqueName`, `generateEmail`, `generatePin`.
 
+### Visual regression with Visual Regression Tracker
+
+Two approaches, side by side. `--project=visual` uses Playwright's `toHaveScreenshot`, with baselines committed per OS.
+`--project=vrt` uses [Visual Regression Tracker](https://github.com/Visual-Regression-Tracker/Visual-Regression-Tracker),
+a self-hosted server: baselines live on the server, **per branch** (a new branch compares against `main`'s), and a
+reviewer approves or rejects differences, or marks areas to ignore, in its UI instead of committing images.
+
+```sh
+npm run vrt:up          # local server in Docker, random credentials in .env.vrt; UI on http://localhost:8090
+npm run test:vrt        # first run: every screenshot is "new"
+npm run vrt -- approve  # accept them as baselines (or in the UI)
+npm run test:vrt        # compares; a difference fails with a link to it
+```
+
+Specs ask for the `vrt` fixture: `await vrt.trackPage('Inventory page')`, or `vrt.trackLocator(locator, name, { diffTollerancePercent, ignoreAreas, screenshotOptions: { mask } })`.
+All workers and shards report into one build per run (`vrt-build-start` / `vrt-build-finish` projects), each
+comparison is a boxed step with its VRT link in the test's annotations, and the build's summary goes to the job summary.
+[`visual-regression.yml`](.github/workflows/visual-regression.yml) proves the whole loop on every relevant PR at no
+cost: it starts a throwaway server, records baselines, approves them through the API, compares strictly, then restyles
+the page and checks VRT catches it. Hosting a persistent server (and what it costs on AWS):
+[docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md).
+
 ### Contract validation
 
 ```ts
@@ -175,12 +200,13 @@ summary and uploads the HTML report.
 
 ## Secrets and settings
 
-| Name                   | Where                                  | Used by                                          |
-| ---------------------- | -------------------------------------- | ------------------------------------------------ |
-| `SLACK_WEBHOOK_URL`    | Repository secret (optional)           | Run summaries, weekly flake report               |
-| `QASE_TOKEN`           | Repository secret (optional)           | Qase reporter (manual workflow)                  |
-| `FLAKE_REPORT_SOURCES` | Repository variable (optional)         | Extra workflows in the flake report              |
-| PR Artifacts tab       | Each reviewer's GitHub Feature preview | See [docs/PR_ARTIFACTS.md](docs/PR_ARTIFACTS.md) |
+| Name                                         | Where                                  | Used by                                                    |
+| -------------------------------------------- | -------------------------------------- | ---------------------------------------------------------- |
+| `SLACK_WEBHOOK_URL`                          | Repository secret (optional)           | Run summaries, weekly flake report                         |
+| `QASE_TOKEN`                                 | Repository secret (optional)           | Qase reporter (manual workflow)                            |
+| `FLAKE_REPORT_SOURCES`                       | Repository variable (optional)         | Extra workflows in the flake report                        |
+| PR Artifacts tab                             | Each reviewer's GitHub Feature preview | See [docs/PR_ARTIFACTS.md](docs/PR_ARTIFACTS.md)           |
+| `VRT_APIURL`, `VRT_APIKEY` (+ `VRT_ADMIN_*`) | Secrets, only for a hosted VRT server  | See [docs/VISUAL_REGRESSION.md](docs/VISUAL_REGRESSION.md) |
 
 Everything else is in [.env.example](.env.example).
 

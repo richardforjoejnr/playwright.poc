@@ -21,6 +21,7 @@ tests/
   auth.setup.ts            Signs in once per role and saves the session (setup project)
   <Area>/*.spec.ts         Specs, tagged by speed (@smoke/@regression) and area (@login, @cart…)
   Visual/*.visual.ts       WebP visual snapshots (visual project, on demand)
+  Visual/vrt/              Visual Regression Tracker checks (vrt project) and its build start/finish projects
   Demo/*.demo.ts           Video demo (demo project, on demand)
 support/
   fixtures/                One fixture per file, merged in index.ts: the only `test` specs import
@@ -28,11 +29,12 @@ support/
   auth/                    Roles and saved-session freshness (cookie and JWT expiry)
   helper/                  Small, framework-agnostic helpers (email, retry, waits, data, OpenAPI, TOTP, flags)
   reporters/               Custom reporters: browser errors, changed-files selection
+  visual/                  Visual Regression Tracker settings, build record and review API client
   prArtifacts/             Builds the PR artifacts from an HTML report, with redaction
   testSelection/           Changed files → tags engine, and the map for this repo
   flakyRun/                Flaky selection parsing, Playwright args, PR history
   utils/                   CSV, clock, logger
-scripts/                   CLIs: flaky run/history, flake report, PR artifacts, test selection
+scripts/                   CLIs: flaky run/history, flake report, PR artifacts, test selection, VRT review
 .github/workflows/         CI (sharded), PR artifacts, mutation, flaky check, flake report, manual run
 docs/                      Email and PR Artifacts guides
 ```

@@ -1,0 +1,108 @@
+name: Visual regression (VRT)
+
+# Visual Regression Tracker end to end, on a throwaway server started in the job (no hosting, no cost):
+#   1. a baseline run: every screenshot is new, recorded without failing (soft assert)
+#   2. approve them through VRT's API, as a reviewer would in its UI
+#   3. a strict comparison run: must match exactly, so the setup is stable
+#   4. a run with a deliberate restyle (VRT_DEMO_CHANGE=1): must be caught as "unresolved"
+# For persistent baselines and review across runs, point VRT_APIURL / VRT_APIKEY at a hosted server instead
+# (docs/VISUAL_REGRESSION.md); the tests themselves don't change.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tests/Visual/vrt/**"
+      - "support/visual/**"
+      - "support/fixtures/vrt.fixture.ts"
+      - "support/pages/**"
+      - "docker-compose.vrt.yml"
+      - "scripts/vrt*"
+      - "playwright.config.ts"
+      - "package*.json"
+      - ".github/workflows/visual-regression.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: vrt-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  vrt:
+    name: Baseline, approve, compare, catch a change
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CI: true
+      VRT_UI_URL: http://localhost:8090
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+
+      # Random credentials for this run's server (scripts/vrt-env.sh), masked in the logs and exported for the tests
+      - name: Start Visual Regression Tracker
+        run: |
+          npm run vrt:up
+          while IFS='=' read -r key value; do
+            case "$key" in ''|'#'*) continue ;; esac
+            case "$key" in *PASSWORD*|*APIKEY*|*SECRET*) echo "::add-mask::$value" ;; esac
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done < .env.vrt
+
+      - name: 1. Baseline run (new screenshots are recorded, not failed)
+        run: npx playwright test --project=vrt
+        env:
+          VRT_ENABLESOFTASSERT: "true"
+          VRT_CIBUILDID: gh-${{ github.run_id }}-${{ github.run_attempt }}-baseline
+
+      - name: 2. Approve the baselines
+        run: npm run vrt -- approve
+
+      - name: 3. Compare (strict)
+        run: |
+          npx playwright test --project=vrt
+          npm run vrt -- status --expect clean
+        env:
+          VRT_CIBUILDID: gh-${{ github.run_id }}-${{ github.run_attempt }}-compare
+
+      - name: 4. A deliberate change is caught
+        run: |
+          # The run itself must fail (the change is a regression), and VRT must hold it for review
+          if npx playwright test --project=vrt; then
+            echo "::error::The restyled page matched its baseline: VRT did not catch the change"
+            exit 1
+          fi
+          npm run vrt -- status --expect changes
+        env:
+          VRT_DEMO_CHANGE: "1"
+          VRT_CIBUILDID: gh-${{ github.run_id }}-${{ github.run_attempt }}-change
+
+      - name: Server logs
+        if: failure()
+        run: docker compose --env-file .env.vrt -f docker-compose.vrt.yml logs --no-color --tail 200 api migration
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vrt-report-${{ github.run_number }}
+          path: |
+            playwright-report/
+            test-results/
+            reports/vrt-build.json
+          retention-days: 14
+
+      - name: Stop the server
+        if: always()
+        run: npm run vrt:reset
