@@ -6,13 +6,16 @@ test.describe('Shopping in two browsers at once', { tag: '@multi-user' }, () => 
       inventoryPage,
       secondBrowser,
     }) => {
+      // Arrange
       const otherShopper = await secondBrowser.open({ role: 'visual' });
-
       await inventoryPage.visit();
       await inventoryPage.products.addToCart('Sauce Labs Backpack');
       await inventoryPage.header.shouldHaveCartCount(1);
 
+      // Act
       await otherShopper.inventoryPage.visit();
+
+      // Assert
       await otherShopper.inventoryPage.header.shouldHaveCartCount(0);
     });
   });
@@ -21,10 +24,13 @@ test.describe('Shopping in two browsers at once', { tag: '@multi-user' }, () => 
     test('a guest who opens the product list is asked to sign in', { tag: '@regression' }, async ({
       secondBrowser,
     }) => {
+      // Arrange
       const guest = await secondBrowser.open();
 
+      // Act
       await guest.inventoryPage.visit();
 
+      // Assert
       await guest.loginPage.shouldShowError(/when you are logged in/);
     });
   });

@@ -10,13 +10,18 @@ import { loadVrtSettings } from '../../../support/visual/vrtConfig';
  * up here, once per run.
  */
 setup('open the visual regression build', async ({ browserName }) => {
+  // Arrange
   const settings = loadVrtSettings();
   setup.skip(!settings.enabled, settings.enabled ? '' : settings.reason);
   if (!settings.enabled) return;
-
   const ciBuildId = settings.config.ciBuildId ?? localCiBuildId();
   const tracker = new PlaywrightVisualRegressionTracker(browserName, { ...settings.config, ciBuildId });
+
+  // Act
   const build = await tracker.start();
+
+  // Assert: the server opened a build; record it for every worker
+  setup.expect(build.id, 'VRT build id').toBeTruthy();
   writeBuildRecord({ ciBuildId, buildId: build.id, projectId: build.projectId });
   console.log(`VRT build ${build.id} (${ciBuildId}) on branch ${settings.config.branchName}`);
 });

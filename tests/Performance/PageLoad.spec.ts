@@ -13,9 +13,13 @@ test.describe('Page speed', { tag: '@performance' }, () => {
       lock: '-exclusive-',
       tag: '@regression',
     }, async ({ inventoryPage }) => {
+      // Arrange: a signed-in shopper, and no other test running (the -exclusive- lock)
+
+      // Act
       await inventoryPage.visit();
       await inventoryPage.shouldBeLoaded();
 
+      // Assert
       await inventoryPage.pageState.shouldLoadWithin(BUDGET_MS);
     });
   });

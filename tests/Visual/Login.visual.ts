@@ -9,19 +9,26 @@ test.describe('Appearance', { tag: '@visual' }, () => {
     test.use({ role: null });
 
     test('the sign-in form matches its approved snapshot', async ({ loginPage }) => {
+      // Arrange: a visitor without a session (role: null)
+
+      // Act
       await loginPage.visit();
       await loginPage.shouldBeLoaded();
 
+      // Assert
       await loginPage.form.shouldLookLike('login-form.webp');
     });
   });
 
   test.describe('Signed-in pages look as approved', () => {
     test('the product list header matches its approved snapshot', async ({ inventoryPage }) => {
+      // Arrange: a signed-in shopper (the default role)
+
+      // Act
       await inventoryPage.visit();
       await inventoryPage.shouldBeLoaded();
 
-      // The header only, with the cart badge masked: product images and the cart count change
+      // Assert: the header only, with the cart badge masked, since product images and the cart count change
       await inventoryPage.header.shouldLookLike('inventory-header.webp', { mask: [inventoryPage.header.cartBadge] });
     });
   });

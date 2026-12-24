@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { codeOf, ruleViolations } from './specRules';
+import { aaaViolations, codeOf, ruleViolations } from './specRules';
 
 /**
  * The suite's architecture rules, enforced: specs read as user journeys and talk only to page objects and fixtures;
@@ -28,6 +28,34 @@ describe('architecture: specs use page objects only', () => {
 
   it.each(specs)('%s', file => {
     expect(ruleViolations(readFileSync(path.join(ROOT, file), 'utf8'))).toEqual([]);
+  });
+});
+
+describe('architecture: every test is laid out as Arrange, Act, Assert', () => {
+  it.each(files('tests', /\.ts$/))('%s', file => {
+    expect(aaaViolations(readFileSync(path.join(ROOT, file), 'utf8'))).toEqual([]);
+  });
+
+  it('accepts the three sections in order, a combined Act + Assert, and notes after a section', () => {
+    const source = [
+      "test('a', async () => {\n  // Arrange: a visitor\n  // Act\n  await x();\n  // Assert\n  await y();\n});",
+      'test.skip(`b`, async () => {\n  // Arrange\n  await a();\n  // Act + Assert: blocked\n  await b();\n});',
+      "setup('c', async () => {\n  // Arrange\n  // Act\n  // Assert\n});",
+    ].join('\n');
+    expect(aaaViolations(source)).toEqual([]);
+  });
+
+  it('names each test that is missing a section or has them out of order', () => {
+    const source = [
+      "test.describe('Feature', () => {",
+      "  test('no sections', async () => { await x(); });",
+      "  test('no arrange', async () => {\n    // Act\n    // Assert\n  });",
+      "  test('assert before act', async () => {\n    // Arrange\n    // Assert\n    // Act\n  });",
+      "  test('fine', async () => {\n    // Arrange\n    // Act\n    // Assert\n  });",
+      '  test.beforeEach(async () => {});',
+      '});',
+    ].join('\n');
+    expect(aaaViolations(source)).toEqual(['no sections', 'no arrange', 'assert before act']);
   });
 });
 

@@ -45,7 +45,18 @@ export default class PageStateComponent extends BaseComponent {
     );
   }
 
-  /** Adds CSS to the page, e.g. to simulate a visual change. */
+  /** Adds CSS to every page this tab loads from now on, e.g. to simulate a visual change. Call before `visit`. */
+  async addStylesToEveryPage(css: string): Promise<void> {
+    await this.page.addInitScript(styles => {
+      document.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style');
+        style.textContent = styles;
+        document.head.append(style);
+      });
+    }, css);
+  }
+
+  /** Adds CSS to the page as it is now, e.g. to simulate a visual change. */
   async addStyles(css: string): Promise<void> {
     await this.page.addStyleTag({ content: css });
   }

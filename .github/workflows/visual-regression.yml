@@ -89,6 +89,52 @@ jobs:
           VRT_DEMO_CHANGE: "1"
           VRT_CIBUILDID: gh-${{ github.run_id }}-${{ github.run_attempt }}-change
 
+      - name: Keep the change build
+        if: always()
+        run: cp reports/vrt-build.json reports/vrt-build-2-change.json || true
+
+      # The "Visual regression" PR artifacts: a summary and a gallery with baseline / now / difference inlined, built
+      # from the server before it goes away. Like the Playwright PR artifacts, these steps never change the result.
+      - name: Build the visual regression artifacts
+        id: artifacts
+        if: always()
+        continue-on-error: true
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: npm run vrt -- artifacts --out pr-artifacts-vrt
+
+      # Publishing replaces the artifact of the same name, so results for an older commit would hide the newer ones
+      - name: Check the PR still points at the tested commit
+        id: current
+        if: always() && steps.artifacts.outcome == 'success' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          current=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq 'if .state == "open" then .head.sha else "closed" end')
+          if [ "$current" = "$HEAD_SHA" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not publishing: this run tested ${HEAD_SHA:0:8}, but the PR is now ${current:0:8}."
+          fi
+
+      - name: Publish the visual regression artifacts
+        if: always() && steps.current.outputs.publish == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          trap 'echo "::warning::Could not publish the visual regression PR artifacts. The job needs contents: write and pull-requests: write."' ERR
+          gh extension install github/gh-pr-artifact --pin v0.5.1
+          gh pr-artifact publish "$PR_URL" --name "Visual regression" --body-file pr-artifacts-vrt/visual-regression.md --commit "$HEAD_SHA"
+          gh pr-artifact publish "$PR_URL" pr-artifacts-vrt/visual-regression.html --name "Visual regression gallery" --commit "$HEAD_SHA"
+
       - name: Server logs
         if: failure()
         run: docker compose --env-file .env.vrt -f docker-compose.vrt.yml logs --no-color --tail 200 api migration

@@ -11,6 +11,7 @@ test.describe('Email', { tag: '@email' }, () => {
 
   test.describe('A test reads the email sent to its own address', () => {
     test('the reset link in a "Reset your password" email is found', async ({ mailbox, mailSender }) => {
+      // Arrange
       const to = generateEmail('reset');
       await mailSender.send({
         to,
@@ -18,14 +19,19 @@ test.describe('Email', { tag: '@email' }, () => {
         html: '<p>Hi</p><a href="https://app.example.com/inventory.html?token=abc&amp;lang=en">Reset</a>',
       });
 
+      // Act
       const resetLink = await mailbox.linkFor({ to, subject: /reset your password/i }, /token=/);
 
-      // A path, not a URL: a test opens it on its own baseURL, whatever domain the email names.
+      // Assert: a path, not a URL, so a test opens it on its own baseURL whatever domain the email names
       expect(resetLink).toBe('/inventory.html?token=abc&lang=en');
     });
 
     test('an address nothing was sent to has no email', async ({ mailbox }) => {
-      await mailbox.expectNoEmail({ to: generateEmail('nobody') }, { within: TIMEOUTS.SHORT });
+      // Arrange
+      const nobody = generateEmail('nobody');
+
+      // Act + Assert: waits the window out, and fails if anything arrives
+      await mailbox.expectNoEmail({ to: nobody }, { within: TIMEOUTS.SHORT });
     });
   });
 });

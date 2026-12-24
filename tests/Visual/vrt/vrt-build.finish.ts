@@ -10,15 +10,18 @@ import { loadRunSettings, readBuildRecord } from '../../../support/visual/vrtBui
  * VRT_ADMIN_PASSWORD); without one the build is just closed.
  */
 teardown('close the visual regression build', async ({ browserName }) => {
+  // Arrange
   const record = readBuildRecord();
   const settings = loadRunSettings();
   teardown.skip(!settings.enabled || !record?.buildId, 'No visual regression build to close');
   if (!settings.enabled || !record?.buildId) return;
-
   const tracker = new PlaywrightVisualRegressionTracker(browserName, settings.config);
   await tracker.start();
+
+  // Act
   await tracker.stop();
 
+  // Assert: nothing to check beyond the request succeeding; report what the build found
   if (!settings.adminEmail || !settings.adminPassword) return;
   const api = new VrtApi(settings.config.apiUrl, { email: settings.adminEmail, password: settings.adminPassword });
   await api.login();

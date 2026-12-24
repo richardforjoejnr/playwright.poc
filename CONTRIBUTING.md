@@ -57,7 +57,10 @@ A spec says _what_ happens, in the user's terms; _how_ lives in page objects and
   (`inventoryPage.header.shouldHaveCartCount(1)`). `expect` in a spec is for data an action returned
   (`expect(prices).toEqual([...prices].sort())`).
 - **No fixed waits.** No `waitForTimeout`, no `networkidle`; verifications are web-first and wait on a state.
-- **Arrange, act, assert**, separated by blank lines, in about five steps or fewer.
+- **Arrange, Act, Assert in every test**, marked with `// Arrange`, `// Act` and `// Assert` comments in that order,
+  in about five steps or fewer. A section can say what it holds (`// Arrange: a visitor without a session`); use
+  `// Act + Assert` only where the check is the action (a blocked request, an empty mailbox). Setup lives in the
+  test, not in a `beforeEach`, so each test reads top to bottom on its own.
 - **Import `test` and `expect` from `support/fixtures`**, never from `@playwright/test`.
 
 ### Naming: feature, rule, example
@@ -79,7 +82,7 @@ _Discovery_ and _Formulation_ (Nagy and Rose, BDD Books), used for naming only; 
   - **Brief**: about five steps.
 - **Tags go in the `tag` option**, never in the title: `test('…', { tag: '@smoke' }, …)`, so titles read as sentences
   and `--grep @smoke` still works. Titles never start with `should`, `verify`, `check` or `test that`: they name the
-  behaviour, not the check. Both are enforced by `support/architecture/`.
+  behaviour, not the check. These, and the Arrange / Act / Assert layout, are enforced by `support/architecture/`.
 
 ```text
 Shopping cart › The cart badge counts the products in the cart › removing the bike light again leaves 1
@@ -93,11 +96,14 @@ test.describe('Shopping cart', { tag: '@cart' }, () => {
       inventoryPage,
       cartPage,
     }) => {
+      // Arrange
       await inventoryPage.visit();
       await inventoryPage.products.addToCart('Sauce Labs Backpack');
 
+      // Act
       await inventoryPage.goToCart();
 
+      // Assert
       await cartPage.shouldContain(['Sauce Labs Backpack']);
     });
   });
