@@ -4,6 +4,7 @@ import config from './config';
 import { resolveRunOptions } from './config/runOptions';
 import type { AuthOptions } from './support/fixtures/auth.fixture';
 import type { MailCatcher } from './support/fixtures/mailbox.fixture';
+import { loadVrtSettings } from './support/visual/vrtConfig';
 
 const run = resolveRunOptions();
 const qaseEnabled = Boolean(process.env.QASE_TOKEN && config.qaseProject);
@@ -11,6 +12,9 @@ const sharded = process.argv.some(arg => arg.startsWith('--shard'));
 const BROWSER_ERRORS: ReporterDescription = ['./support/reporters/browserErrors.reporter.ts'];
 const CTRF_FILE = { outputDir: 'ctrf', outputFile: 'results.json' };
 const MAILPIT_URL = 'http://localhost:8025';
+const vrtSettings = loadVrtSettings();
+/** The `vrt` project starts the local VRT server itself when that's the one configured (npm run vrt:up's .env.vrt). */
+const vrtIsLocal = !vrtSettings.enabled || /^http:\/\/(localhost|127\.0\.0\.1):4200$/.test(vrtSettings.config.apiUrl);
 
 /** Where a CI run came from, recorded in the CTRF results. */
 export function ctrfMetadata(env: NodeJS.ProcessEnv = process.env) {
@@ -106,7 +110,7 @@ export default defineConfig<AuthOptions, { mailCatcher: MailCatcher }>({
     {
       name: 'chromium',
       dependencies: ['setup'],
-      testIgnore: [/Email\//, /\.visual\.ts$/, /\.demo\.ts$/],
+      testIgnore: [/Email\//, /\.visual\.ts$/, /\.demo\.ts$/, /\.vrt\.ts$/],
       use: { ...devices['Desktop Chrome'] },
     },
     {
@@ -145,6 +149,35 @@ export default defineConfig<AuthOptions, { mailCatcher: MailCatcher }>({
       default: false,
       dependencies: ['setup'],
       testMatch: /.*\.visual\.ts$/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
+    },
+    {
+      // Opens the run's Visual Regression Tracker build, and starts the local server when it's the one configured
+      // (project webServer, 1.66). Its teardown closes the build once the vrt tests are done.
+      name: 'vrt-build-start',
+      default: false,
+      testMatch: /vrt-build\.start\.ts$/,
+      teardown: 'vrt-build-finish',
+      ...(vrtIsLocal && {
+        webServer: {
+          command: 'sh scripts/vrt-env.sh && docker compose --env-file .env.vrt -f docker-compose.vrt.yml up',
+          url: 'http://localhost:4200/health',
+          reuseExistingServer: true,
+          timeout: 300_000,
+          gracefulShutdown: { signal: 'SIGINT', timeout: 20_000 },
+        },
+      }),
+    },
+    { name: 'vrt-build-finish', default: false, testMatch: /vrt-build\.finish\.ts$/ },
+    {
+      // Visual comparisons against a Visual Regression Tracker server: --project=vrt (see tests/Visual/vrt/).
+      // Pinned viewport and Linux-or-not are recorded with each screenshot, so baselines never mix platforms.
+      name: 'vrt',
+      default: false,
+      dependencies: ['setup', 'vrt-build-start'],
+      testMatch: /\.vrt\.ts$/,
+      // A retry would submit the same screenshots to the build again; a difference is for review, not a flake
+      retries: 0,
       use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 720 } },
     },
     {

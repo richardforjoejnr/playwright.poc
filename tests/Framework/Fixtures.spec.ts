@@ -1,60 +1,104 @@
 import { expect, test } from '../../support/fixtures';
-import { installClock } from '../../support/utils/clock';
 
 /**
  * The framework's own fixtures, checked in a real browser: if a refactor breaks how they merge, these fail first.
+ * The "user" here is a test author, so the language is the framework's.
  */
-test.describe('Framework fixtures @framework', () => {
-  test('every page is marked, de-animated and shielded from trackers', async ({ page, inventoryPage }) => {
-    await inventoryPage.visit();
-    expect(await page.evaluate(() => (window as unknown as { Playwright?: boolean }).Playwright)).toBe(true);
-    await expect(page.locator('style[data-test="no-animations"]')).toHaveCount(1);
+test.describe('Framework fixtures', { tag: '@framework' }, () => {
+  test.describe('Every page is prepared for testing before it loads', () => {
+    test('the page knows it is under test', async ({ inventoryPage }) => {
+      // Arrange: the pageSetup fixture, on every page
 
-    const blocked = await page.evaluate(() =>
-      fetch('https://www.google-analytics.com/collect', { mode: 'no-cors' }).then(
-        () => 'loaded',
-        () => 'blocked',
-      ),
-    );
-    expect(blocked).toBe('blocked');
+      // Act
+      await inventoryPage.visit();
+
+      // Assert
+      await inventoryPage.pageState.shouldBeMarkedAsUnderTest();
+    });
+
+    test('animations are switched off', async ({ inventoryPage }) => {
+      // Arrange: the noAnimations fixture, on every page
+
+      // Act
+      await inventoryPage.visit();
+
+      // Assert
+      await inventoryPage.pageState.shouldHaveAnimationsDisabled();
+    });
+
+    test('Google Analytics cannot be reached', async ({ inventoryPage }) => {
+      // Arrange
+      await inventoryPage.visit();
+
+      // Act + Assert: the request is attempted and must be blocked
+      await inventoryPage.pageState.shouldBlock('https://www.google-analytics.com/collect');
+    });
   });
 
-  test('feature flags reach the page before its scripts run', async ({ page, featureFlags, inventoryPage }) => {
-    await featureFlags.set({ newCheckout: true, theme: 'dark' });
-    await inventoryPage.visit();
-    const config = await page.evaluate(() => (window as unknown as { __APP_CONFIG__: unknown }).__APP_CONFIG__);
-    expect(config).toEqual({ flags: { newCheckout: true, theme: 'dark' } });
+  test.describe('Feature flags are set before the app starts', () => {
+    test('the app starts with newCheckout on and the dark theme', async ({ featureFlags, inventoryPage }) => {
+      // Arrange
+      await featureFlags.set({ newCheckout: true, theme: 'dark' });
+
+      // Act
+      await inventoryPage.visit();
+
+      // Assert
+      await inventoryPage.pageState.shouldHaveFeatureFlags({ newCheckout: true, theme: 'dark' });
+    });
   });
 
-  test('nothing is seeded into localStorage unless asked', async ({ page, inventoryPage }) => {
-    await inventoryPage.visit();
-    expect(await page.evaluate(() => localStorage.getItem('consent'))).toBeNull();
+  test.describe('Cookie consent is only stored when a test asks for it', () => {
+    test('without a consent setting, no consent is stored', async ({ inventoryPage }) => {
+      // Arrange: no consentStorage option
+
+      // Act
+      await inventoryPage.visit();
+
+      // Assert
+      await inventoryPage.pageState.shouldNotHaveInLocalStorage('consent');
+    });
+
+    test.describe('with analytics consent declined', () => {
+      test.use({ consentStorage: { key: 'consent', value: { analytics: false } } });
+
+      test('the app finds the declined consent already stored', async ({ inventoryPage }) => {
+        // Arrange: consentStorage declines analytics (test.use above)
+
+        // Act
+        await inventoryPage.visit();
+
+        // Assert
+        await inventoryPage.pageState.shouldHaveInLocalStorage('consent', { analytics: false });
+      });
+    });
   });
 
-  test('the page clock can be controlled', async ({ page, inventoryPage }) => {
-    await installClock(page, new Date('2030-01-01T09:00:00Z'));
-    await inventoryPage.visit();
-    expect(await page.evaluate(() => new Date().getUTCFullYear())).toBe(2030);
+  test.describe('The page clock can be set', () => {
+    test('with the clock set to 1 January 2030, the page thinks it is 2030', async ({ inventoryPage }) => {
+      // Arrange
+      await inventoryPage.pageState.freezeClockAt('2030-01-01T09:00:00Z');
+
+      // Act
+      await inventoryPage.visit();
+
+      // Assert
+      await inventoryPage.pageState.shouldBeInYear(2030);
+    });
   });
 
-  test('test data registered with testData is cleaned up', async ({ testData }) => {
-    const item = await testData.create(
-      () => ({ id: 'order-1' }),
-      () => undefined,
-      'order',
-    );
-    expect(item.id).toBe('order-1');
-    expect(testData.pending).toBe(1);
-  });
-});
+  test.describe('Test data is cleaned up after each test', () => {
+    test('an order created through testData is queued for clean-up', async ({ testData }) => {
+      // Arrange
+      const createOrder = () => ({ id: 'order-1' });
+      const deleteOrder = () => undefined;
 
-test.describe('Consent seeding @framework', () => {
-  test.use({ consentStorage: { key: 'consent', value: { analytics: false } } });
+      // Act
+      const order = await testData.create(createOrder, deleteOrder, 'order');
 
-  test('writes the configured consent before the app loads', async ({ page, inventoryPage }) => {
-    await inventoryPage.visit();
-    expect(await page.evaluate(() => JSON.parse(localStorage.getItem('consent') ?? 'null'))).toEqual({
-      analytics: false,
+      // Assert
+      expect(order.id).toBe('order-1');
+      expect(testData.pending).toBe(1);
     });
   });
 });

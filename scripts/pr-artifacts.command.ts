@@ -14,7 +14,8 @@
  *
  * Environment, all optional: HEAD_SHA (the tested commit), BASE_SHA (its base), RUN_URL (the workflow run),
  * REPORT_URL (the full HTML report on static hosting, linked for traces), VIEWER_REPORT_DIR (a smaller report for
- * report.html, e.g. the failures-only HTML report; the full report is used when it is missing).
+ * report.html, e.g. the failures-only HTML report, used when the run has failures or flaky tests; otherwise, or when
+ * it is missing, the full report).
  */
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -27,6 +28,7 @@ import {
   readHtmlReport,
   sandboxSafeReport,
   summariseRun,
+  viewerReportFor,
 } from '../support/prArtifacts';
 
 const [reportDir, outputDir, runDir] = process.argv.slice(2);
@@ -74,8 +76,11 @@ writeFileSync(
   output('gallery.html'),
   failureGalleryHtml(summary, screenshot => readIfExists(path.join(reportDir, screenshot))),
 );
-const viewerDir = process.env.VIEWER_REPORT_DIR;
+// The failures-only report when there are failures or flaky tests; when everything passed it would be empty, so the
+// full report (see viewerReportFor)
+const viewerDir = viewerReportFor(summary) === 'failures-only' ? process.env.VIEWER_REPORT_DIR : undefined;
 const viewerHtml = (viewerDir && readIfExists(path.join(viewerDir, 'index.html'))?.toString()) || reportHtml;
+console.log(`Playwright report artifact: the ${viewerDir ? 'failures-only' : 'full'} report`);
 if (viewerHtml) writeFileSync(output('report.html'), sandboxSafeReport(viewerHtml, summary.reportUrl));
 
 for (const warning of summary.warnings) console.log(warning);

@@ -9,17 +9,25 @@ setup.use({ role: null });
  * `role` option). A saved session that is still fresh is reused, so local re-runs skip the login UI entirely.
  */
 for (const role of ALL_ROLES) {
-  setup(`sign in as ${role}`, async ({ page, loginPage, inventoryPage }) => {
-    const file = storageStatePath(role);
-    const saved = readStorageState(file);
+  setup(`save a signed-in session for the ${role} shopper`, async ({ loginPage, inventoryPage }) => {
+    // Arrange
+    const sessionFile = storageStatePath(role);
+    const saved = readStorageState(sessionFile);
     setup.skip(
       saved !== undefined && isStorageStateFresh(saved, { sessionCookie: SESSION_COOKIE }),
       'session still fresh',
     );
-
     await loginPage.visit();
+
+    // Act: sign in, wait until the shopper is in the store, then save the session
     await loginPage.login(ROLES[role]());
     await inventoryPage.shouldBeLoaded();
-    await page.context().storageState({ path: file });
+    await inventoryPage.pageState.saveSession(sessionFile);
+
+    // Assert: what was saved is a signed-in session later tests can reuse
+    const session = readStorageState(sessionFile);
+    setup
+      .expect(session && isStorageStateFresh(session, { sessionCookie: SESSION_COOKIE }), 'saved session is fresh')
+      .toBe(true);
   });
 }

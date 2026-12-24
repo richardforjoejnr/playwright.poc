@@ -1,54 +1,33 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import type { RoleCredentials } from '../auth/roles';
+import LoginFormComponent from '../components/LoginForm.component';
 import BasePage from './Base.page';
 
+/** The sign-in page; also where a signed-out visitor is sent. */
 export default class LoginPage extends BasePage {
+  readonly form: LoginFormComponent;
+
   constructor(page: Page) {
     super(page, '/');
+    this.form = new LoginFormComponent(page);
   }
 
-  get loginForm(): Locator {
-    return this.page.locator('form');
+  // ── Actions ─────────────────────────────────────────────────────────────────
+
+  async login(credentials: RoleCredentials): Promise<void> {
+    await this.form.signIn(credentials);
   }
 
-  get usernameField(): Locator {
-    return this.page.getByTestId('username');
-  }
-
-  get passwordField(): Locator {
-    return this.page.getByTestId('password');
-  }
-
-  get loginButton(): Locator {
-    return this.page.getByTestId('login-button');
-  }
-
-  get errorMessage(): Locator {
-    return this.page.getByTestId('error');
-  }
-
-  /** One report step, with the user as its subtitle and params (never the password). */
-  async login({ username, password }: RoleCredentials): Promise<void> {
-    await test.step(
-      'Log in',
-      async () => {
-        await this.usernameField.fill(username);
-        await this.passwordField.fill(password);
-        await this.loginButton.click();
-      },
-      { box: true, subtitle: `as ${username}`, params: { username } },
-    );
-  }
+  // ── Verifications ───────────────────────────────────────────────────────────
 
   async shouldBeLoaded(): Promise<void> {
     await expect(this.page).toHaveTitle('Swag Labs');
-    await expect(this.usernameField).toBeVisible();
-    await expect(this.passwordField).toBeVisible();
-    await expect(this.loginButton).toBeEnabled();
+    await this.form.shouldBeReady();
   }
 
+  /** Refused, with this message: a bad login, or a signed-in page visited without a session. */
   async shouldShowError(message: string | RegExp): Promise<void> {
-    await expect(this.errorMessage).toContainText(message);
+    await this.form.shouldShowError(message);
   }
 }

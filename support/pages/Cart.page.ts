@@ -1,23 +1,27 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import BasePage from './Base.page';
+import CartListComponent from '../components/CartList.component';
+import SignedInPage from './SignedIn.page';
 
-export default class CartPage extends BasePage {
+/** The cart, before checkout. */
+export default class CartPage extends SignedInPage {
+  readonly items: CartListComponent;
+
   constructor(page: Page) {
     super(page, '/cart.html');
+    this.items = new CartListComponent(page);
   }
 
-  get itemNames(): Locator {
-    return this.page.getByTestId('inventory-item-name');
-  }
+  // ── Verifications ───────────────────────────────────────────────────────────
 
-  get checkoutButton(): Locator {
-    return this.page.getByRole('button', { name: 'Checkout' });
-  }
-
-  async shouldContain(names: string[]): Promise<void> {
+  async shouldBeLoaded(): Promise<void> {
     await this.shouldBeAt();
-    await expect(this.pageTitle).toHaveText('Your Cart');
-    await expect(this.itemNames).toHaveText(names);
+    await this.header.shouldHaveTitle('Your Cart');
+  }
+
+  /** On the cart page, holding exactly these products. */
+  async shouldContain(names: string[]): Promise<void> {
+    await this.shouldBeLoaded();
+    await this.items.shouldContain(names);
   }
 }
