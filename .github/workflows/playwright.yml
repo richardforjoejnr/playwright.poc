@@ -105,7 +105,7 @@ jobs:
         id: changed
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: changed-files
           path: ${{ runner.temp }}/changed
@@ -143,7 +143,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Download the shards' blob reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: all-blob-reports
           pattern: blob-report-*
