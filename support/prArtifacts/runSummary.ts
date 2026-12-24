@@ -34,6 +34,8 @@ export type RunSummary = {
   warnings: string[];
   setupErrors: string[];
   allPassed: boolean;
+  /** Tests that failed, then passed on a retry */
+  flakyCount: number;
   failingTests: FailingTest[];
   /** Failing tests left out to keep the artifact readable */
   moreFailingTests: number;
@@ -105,6 +107,7 @@ export function summariseRun(report: HtmlReport | undefined, context: RunContext
     warnings,
     setupErrors,
     allPassed: Boolean(report) && !failingTests.length && !setupErrors.length,
+    flakyCount: stats?.flaky ?? 0,
     failingTests: failingTests.slice(0, MAX_FAILING_TESTS),
     moreFailingTests: Math.max(failingTests.length - MAX_FAILING_TESTS, 0),
   };
@@ -158,4 +161,20 @@ function formatDuration(ms: number): string {
   const minutes = Math.floor(ms / 60_000);
   const seconds = Math.round((ms % 60_000) / 1000);
   return minutes ? `${minutes}m ${seconds}s` : `${seconds}s`;
+}
+
+/**
+ * Which HTML report the "Playwright report" artifact shows. The failures-only report (`onlyFailures`) when there is
+ * something to look at, since it is far smaller; when everything passed it would be empty ("No tests found"), so the
+ * full report, which is small then too: passing tests carry no screenshots, traces or videos.
+ */
+export function viewerReportFor(
+  summary: Pick<RunSummary, 'failingTests' | 'moreFailingTests' | 'setupErrors' | 'flakyCount'>,
+): 'failures-only' | 'full' {
+  const somethingToShow =
+    summary.failingTests.length > 0 ||
+    summary.moreFailingTests > 0 ||
+    summary.setupErrors.length > 0 ||
+    summary.flakyCount > 0;
+  return somethingToShow ? 'failures-only' : 'full';
 }

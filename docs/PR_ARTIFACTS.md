@@ -6,11 +6,11 @@ using GitHub's [pull request artifacts](https://github.blog/changelog/2026-12-15
 
 ## What gets published
 
-| Artifact                       | Contents                                                                                                                                     |
-| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Playwright failures**        | Markdown: counts, commit, duration, each failing test with its error, screenshot and diagnostics (failed requests, console and page errors). |
-| **Playwright failure gallery** | The same on one self-contained HTML page, screenshots inlined.                                                                               |
-| **Playwright report**          | The failures-only HTML report (`onlyFailures`), patched to render in GitHub's sandboxed viewer.                                              |
+| Artifact                       | Contents                                                                                                                                                                                                                 |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Playwright failures**        | Markdown: counts, commit, duration, each failing test with its error, screenshot and diagnostics (failed requests, console and page errors).                                                                             |
+| **Playwright failure gallery** | The same on one self-contained HTML page, screenshots inlined.                                                                                                                                                           |
+| **Playwright report**          | The HTML report, patched to render in GitHub's sandboxed viewer: the failures-only report (`onlyFailures`) when tests failed or were flaky, the full report when everything passed (a failures-only one would be empty). |
 
 ### Visual regression
 
