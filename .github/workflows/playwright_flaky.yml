@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: support/flakyRun
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       # The descriptions are untrusted, so they are passed in the environment rather than into the script.
@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
