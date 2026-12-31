@@ -72,7 +72,7 @@
     "@types/papaparse": "^5.5.3",
     "@visual-regression-tracker/agent-playwright": "^6.0.0",
     "adm-zip": "^0.6.1",
-    "ajv": "^8.20.0",
+    "ajv": "^8.21.0",
     "ajv-formats": "^3.0.1",
     "cross-env": "^10.1.0",
     "dotenv": "^18.0.10",
